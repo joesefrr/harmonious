@@ -1,6 +1,7 @@
 package app.harmonious.tv.glass
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,9 @@ import androidx.compose.ui.unit.dp
 class Backdrop(val layer: GraphicsLayer) {
     var size by mutableStateOf(IntSize.Zero)
     var blurredArt by mutableStateOf<ImageBitmap?>(null)
+
+    /** See [artBrightness]; decides how dark the panels are tinted. */
+    var brightness by mutableStateOf(0f)
 }
 
 @Composable
@@ -63,6 +67,8 @@ fun GlassPanel(
     var position by remember { mutableStateOf(Offset.Zero) }
     val liquid = remember { if (Build.VERSION.SDK_INT >= 33) LiquidEffect() else null }
 
+    val tint by animateFloatAsState(tintAlpha(backdrop.brightness), label = "tint")
+
     Box(
         modifier
             .onGloballyPositioned { position = it.positionInRoot() }
@@ -80,9 +86,9 @@ fun GlassPanel(
                                 width = size.width,
                                 height = size.height,
                                 radiusPx = cornerRadius.toPx(),
-                                bevelPx = 24.dp.toPx(),
-                                strengthPx = 28.dp.toPx(),
-                                blurPx = 10.dp.toPx(),
+                                bevelPx = 40.dp.toPx(),
+                                strengthPx = 56.dp.toPx(),
+                                blurPx = 6.dp.toPx(),
                             )
                         Build.VERSION.SDK_INT >= 31 && tier == GlassTier.BLUR ->
                             blurEffect(24.dp.toPx())
@@ -111,7 +117,7 @@ fun GlassPanel(
         Box(
             Modifier
                 .matchParentSize()
-                .background(Color.Black.copy(alpha = if (tier == GlassTier.FROSTED) 0.42f else 0.28f))
+                .background(Color.Black.copy(alpha = if (tier == GlassTier.FROSTED) maxOf(tint, 0.42f) else tint))
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(

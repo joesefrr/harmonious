@@ -1,6 +1,8 @@
 package app.harmonious.tv
 
 import app.harmonious.tv.glass.GlassTier
+import app.harmonious.tv.glass.artBrightness
+import app.harmonious.tv.glass.tintAlpha
 import app.harmonious.tv.perf.FrameStats
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -21,6 +23,16 @@ class PrototypeLogicTest {
         assertEquals(12f, stats.averageMs, 0.001f)
         assertEquals(10f, stats.p95Ms, 0.001f)
         assertEquals(5f, stats.slowPercent, 0.001f)
+    }
+
+    @Test
+    fun paleArtIsTintedDarker() {
+        val white = 0xFFFFFFFF.toInt()
+        val black = 0xFF000000.toInt()
+        assertEquals(0.60f, tintAlpha(artBrightness(IntArray(4) { white })), 0.001f)
+        assertEquals(0.28f, tintAlpha(artBrightness(IntArray(4) { black })), 0.001f)
+        // A single highlight doesn't make a dark cover count as bright.
+        assertEquals(0f, artBrightness(intArrayOf(black, black, black, black, white)), 0.001f)
     }
 
     @Test

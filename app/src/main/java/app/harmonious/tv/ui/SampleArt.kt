@@ -5,12 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import app.harmonious.tv.glass.artBrightness
 import kotlin.random.Random
 
 /** Generated stand-in for album art, until the app reads real covers from Jellyfin. */
 class SampleAlbum(val title: String, val artist: String, seed: Int, colors: IntArray) {
     val art: ImageBitmap
     val blurred: ImageBitmap
+    val brightness: Float
 
     init {
         val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
@@ -32,6 +34,9 @@ class SampleAlbum(val title: String, val artist: String, seed: Int, colors: IntA
             )
         }
         art = bitmap.asImageBitmap()
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        brightness = artBrightness(pixels)
         // Downscaling in two steps and drawing it back up gives a cheap, one-off blur.
         val half = Bitmap.createScaledBitmap(bitmap, 80, 45, true)
         blurred = Bitmap.createScaledBitmap(half, 20, 12, true).asImageBitmap()

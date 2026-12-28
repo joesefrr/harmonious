@@ -63,7 +63,10 @@ fun PrototypeScreen() {
     val stats = rememberFrameStats(tier to motion)
 
     LaunchedEffect(Unit) { firstCard.requestFocus() }
-    LaunchedEffect(selected) { backdrop.blurredArt = albums[selected].blurred }
+    LaunchedEffect(selected) {
+        backdrop.blurredArt = albums[selected].blurred
+        backdrop.brightness = albums[selected].brightness
+    }
 
     Box(Modifier.fillMaxSize()) {
         // Continuous movement forces a redraw every frame, the worst case for blur.
@@ -110,7 +113,7 @@ fun PrototypeScreen() {
             GlassPanel(backdrop, tier) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(albums[selected].title, color = Color.White, fontSize = 32.sp)
-                    Text(albums[selected].artist, color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp)
+                    Text(albums[selected].artist, color = Color.White.copy(alpha = 0.9f), fontSize = 18.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { tier = supported[(supported.indexOf(tier) + 1) % supported.size] }) {
                             Text("Glass: ${tier.label}")
