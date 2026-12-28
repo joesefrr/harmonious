@@ -23,6 +23,10 @@ data class Track(
     val streamUrl: String,
     /** True when the server converts the file, delivered as HLS. */
     val transcoded: Boolean,
+    val albumId: String? = null,
+    /** How many dB to change the volume by, to match other songs or other albums; null if the server can't say. */
+    val trackGainDb: Float? = null,
+    val albumGainDb: Float? = null,
 )
 
 /** What to list. The result of each can be fetched a page at a time. */

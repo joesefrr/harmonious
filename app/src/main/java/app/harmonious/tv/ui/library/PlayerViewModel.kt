@@ -13,6 +13,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.harmonious.tv.data.Track
 import app.harmonious.tv.playback.PlaybackService
+import app.harmonious.tv.playback.isNetworkError
 import app.harmonious.tv.playback.toMediaItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,7 +72,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 override fun onPlayerError(e: PlaybackException) {
-                    error = "Couldn't play that track (${e.errorCodeName})."
+                    error = if (isNetworkError(e.errorCode)) {
+                        "Lost the connection to the server."
+                    } else {
+                        "Couldn't play that track (${e.errorCodeName})."
+                    }
                 }
 
                 // Trying again, or moving to another song, puts an old error away.

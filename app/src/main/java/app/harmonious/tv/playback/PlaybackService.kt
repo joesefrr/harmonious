@@ -11,6 +11,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.harmonious.tv.MainActivity
@@ -24,6 +25,8 @@ import com.google.common.util.concurrent.ListenableFuture
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var reporter: PlaybackReporter? = null
+    private var recovery: NetworkRecovery? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -40,7 +43,11 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                // More tries than usual, so a short drop is ridden out on what is already buffered.
+                DefaultMediaSourceFactory(dataSource)
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)),
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -51,6 +58,10 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+
+        player.addListener(Normalization(player))
+        recovery = NetworkRecovery(player).also(player::addListener)
+        reporter = PlaybackReporter(player, client, store).also(player::addListener)
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -67,12 +78,19 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
     override fun onDestroy() {
+        // While the player can still say where it had got to.
+        reporter?.release()
+        recovery?.reset()
         mediaSession?.run {
             player.release()
             release()
         }
         mediaSession = null
         super.onDestroy()
+    }
+
+    private companion object {
+        const val LOAD_RETRIES = 6
     }
 
     private inner class Callback(private val store: SessionStore) : MediaSession.Callback {

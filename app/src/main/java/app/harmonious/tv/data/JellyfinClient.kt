@@ -37,10 +37,19 @@ import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.PlayMethod
+import org.jellyfin.sdk.model.api.PlaybackOrder
+import org.jellyfin.sdk.model.api.PlaybackProgressInfo
+import org.jellyfin.sdk.model.api.PlaybackStartInfo
+import org.jellyfin.sdk.model.api.PlaybackStopInfo
+import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.api.SortOrder
 import java.util.UUID
 
 data class Server(val url: String, val name: String, val quickConnect: Boolean)
+
+/** Where playback of one song has got to, as the server is told it. */
+data class PlaybackState(val songId: String, val positionMs: Long, val paused: Boolean, val transcoded: Boolean)
 
 /** A problem with a message that can be shown on screen as it is. */
 class SignInError(message: String) : Exception(message)
@@ -127,6 +136,55 @@ class JellyfinClient(context: Context) {
     suspend fun signOut(session: Session): Unit = withContext(Dispatchers.IO) {
         optional { api(session).sessionApi.reportSessionEnded() }
     }
+
+    /** Tells the server a song has started, so that it shows as now playing and counts as played. */
+    suspend fun reportStart(session: Session, state: PlaybackState): Unit = withContext(Dispatchers.IO) {
+        optional {
+            api(session).sessionApi.reportPlaybackStart(
+                PlaybackStartInfo(
+                    itemId = UUID.fromString(state.songId),
+                    positionTicks = state.positionMs * TICKS_PER_MS,
+                    isPaused = state.paused,
+                    isMuted = false,
+                    canSeek = true,
+                    playMethod = state.playMethod(),
+                    repeatMode = RepeatMode.REPEAT_NONE,
+                    playbackOrder = PlaybackOrder.DEFAULT,
+                ),
+            )
+        }
+    }
+
+    suspend fun reportProgress(session: Session, state: PlaybackState): Unit = withContext(Dispatchers.IO) {
+        optional {
+            api(session).sessionApi.reportPlaybackProgress(
+                PlaybackProgressInfo(
+                    itemId = UUID.fromString(state.songId),
+                    positionTicks = state.positionMs * TICKS_PER_MS,
+                    isPaused = state.paused,
+                    isMuted = false,
+                    canSeek = true,
+                    playMethod = state.playMethod(),
+                    repeatMode = RepeatMode.REPEAT_NONE,
+                    playbackOrder = PlaybackOrder.DEFAULT,
+                ),
+            )
+        }
+    }
+
+    suspend fun reportStopped(session: Session, state: PlaybackState): Unit = withContext(Dispatchers.IO) {
+        optional {
+            api(session).sessionApi.reportPlaybackStopped(
+                PlaybackStopInfo(
+                    itemId = UUID.fromString(state.songId),
+                    positionTicks = state.positionMs * TICKS_PER_MS,
+                    failed = false,
+                ),
+            )
+        }
+    }
+
+    private fun PlaybackState.playMethod() = if (transcoded) PlayMethod.TRANSCODE else PlayMethod.DIRECT_PLAY
 
     /** [limit] items of [query] starting at [start], and how many there are altogether. */
     suspend fun page(session: Session, query: Query, start: Int, limit: Int): Page = withContext(Dispatchers.IO) {
@@ -258,8 +316,7 @@ class JellyfinClient(context: Context) {
             if (e.status == 404) return@withContext null
             throw e
         }
-        // Times are in ticks, ten thousand to a millisecond.
-        val lines = found.lyrics.map { LyricLine(it.text.trim(), it.start?.div(10_000)) }
+        val lines = found.lyrics.map { LyricLine(it.text.trim(), it.start?.div(TICKS_PER_MS)) }
         if (lines.all { it.text.isEmpty() }) null else Lyrics(lines)
     }
 
@@ -382,6 +439,9 @@ class JellyfinClient(context: Context) {
             artUrl = api.imageApi.getItemImageUrl(item.albumId ?: item.id, ImageType.PRIMARY, maxWidth = 640),
             streamUrl = withoutApiKey(url),
             transcoded = !direct,
+            albumId = item.albumId?.toString(),
+            trackGainDb = item.normalizationGain,
+            albumGainDb = item.albumNormalizationGain,
         )
     }
 
@@ -397,6 +457,8 @@ class JellyfinClient(context: Context) {
     }
 
     private companion object {
+        /** The server counts time in ticks of 100 nanoseconds. */
+        const val TICKS_PER_MS = 10_000L
         const val ROW_ART = 160
         const val CARD_ART = 320
     }
