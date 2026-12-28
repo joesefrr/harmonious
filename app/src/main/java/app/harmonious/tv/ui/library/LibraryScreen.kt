@@ -1,11 +1,12 @@
 package app.harmonious.tv.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,12 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -59,23 +57,41 @@ fun LibraryScreen(
     val nothingPlaying = player.nowPlaying == null
     LaunchedEffect(inPlayer, nothingPlaying) { if (inPlayer && nothingPlaying) library.closePlayer() }
     val art = rememberArtBackground(player.nowPlaying?.artUrl, background)
+    val bannerArt = rememberArtBackground(library.featured?.song?.track?.artUrl, background)
+    // The home screen scrolls its rows out to the edges, so it pads itself.
+    val side = if (screen == Screen.Home) 0.dp else 48.dp
+    val footer = Modifier.padding(horizontal = 48.dp - side)
 
-    GlassScreen(if (inPlayer) art else background) { glass ->
+    GlassScreen(if (inPlayer) art else bannerArt) { glass ->
+        // The home screen's headings and names sit straight on the art, so dim it when it is pale.
+        if (screen == Screen.Home) {
+            val shade = (bannerArt.brightness * 0.5f).coerceIn(0f, 0.4f)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
+        }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
+            // With no player under them, the home screen's rows run off the bottom edge.
+            Modifier.fillMaxSize().padding(
+                start = side,
+                end = side,
+                // The home screen keeps its top margin inside what scrolls.
+                top = if (screen == Screen.Home) 0.dp else 27.dp,
+                bottom = if (screen == Screen.Home && player.nowPlaying == null) 0.dp else 27.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val right = playerFocus.takeIf { player.nowPlaying != null }
             when (screen) {
-                Screen.Home -> Home(glass, library, session, player, right, onSignOut, onGlassTest)
+                Screen.Home -> Home(glass, library, player)
+                Screen.Library -> Browse(glass, library, player, right)
+                Screen.Settings -> Settings(glass, library, session, onSignOut, onGlassTest)
                 is Screen.Detail -> Detail(glass, screen, library, player, right)
                 Screen.Search -> Search(glass, library, player, right)
                 Screen.NowPlaying -> NowPlayingScreen(glass, library, player)
                 Screen.Queue -> QueueScreen(glass, player)
             }
-            player.notice?.let { Text(it, color = Color.White, fontSize = 14.sp) }
-            player.error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
-            if (!inPlayer) glass.MiniPlayer(player, playerFocus, library::showNowPlaying)
+            player.notice?.let { Text(it, footer, color = Color.White, fontSize = 14.sp) }
+            player.error?.let { Text(it, footer, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
+            if (!inPlayer) Box(footer) { glass.MiniPlayer(player, playerFocus, library::showNowPlaying) }
         }
         library.menuFor?.let { QueueMenu(it, library, player) }
     }
@@ -87,35 +103,15 @@ fun choose(item: LibraryItem, following: List<LibraryItem>, library: LibraryView
 }
 
 @Composable
-private fun ColumnScope.Home(
-    glass: Glass,
-    library: LibraryViewModel,
-    session: Session,
-    player: PlayerViewModel,
-    right: FocusRequester?,
-    onSignOut: () -> Unit,
-    onGlassTest: () -> Unit,
-) {
+private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: PlayerViewModel, right: FocusRequester?) {
     val tab = library.tab
     val state = library.tabs.getValue(tab)
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tab.entries.forEach {
-            Button(
-                onClick = { library.select(it) },
-                // The chosen tab stays filled while focus is elsewhere.
-                colors = if (it == tab) {
-                    ButtonDefaults.colors(containerColor = Color.White, contentColor = Color.Black)
-                } else {
-                    ButtonDefaults.colors(containerColor = Color.White.copy(alpha = 0.18f), contentColor = Color.White)
-                },
-            ) { Text(it.label) }
-        }
-        Spacer(Modifier.weight(1f))
-        Button(onClick = library::showSearch) { Text("Search") }
-        Button(onClick = { library.open(session, again = true) }) { Text("Reload") }
-        Button(onClick = onGlassTest) { Text("Glass test") }
-        Button(onClick = onSignOut) { Text("Sign out") }
+    // With nothing to list, focus has to start on the top bar.
+    TopBar(library, takeFocus = state.items.total == 0)
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tab.entries.forEach { NavButton(it.label, current = it == tab, onClick = { library.select(it) }) }
     }
 
     if (tab != Tab.PLAYLISTS && tab != Tab.FAVORITES) LetterBar(state.items.total, library::jumpTo)

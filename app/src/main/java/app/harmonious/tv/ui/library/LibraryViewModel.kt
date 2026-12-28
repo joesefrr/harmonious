@@ -1,6 +1,7 @@
 package app.harmonious.tv.ui.library
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.harmonious.tv.data.Featured
 import app.harmonious.tv.data.JellyfinClient
 import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
@@ -38,8 +40,28 @@ class ListState(val items: PagedList) {
     var takeFocus by mutableStateOf(false)
 }
 
+/** One of the home screen's rows of covers. */
+enum class HomeRow(val title: String, val query: Query, val empty: String) {
+    MOST_PLAYED(
+        "Most played",
+        Query.MostPlayed,
+        "Nothing played yet. Songs played in other Jellyfin apps show up here.",
+    ),
+    EXPLORE("Explore from your library", Query.Explore, "No albums on this server."),
+    NEW_RELEASES("Recently released albums", Query.NewReleases, "No albums on this server."),
+}
+
+/** Where focus was on the home screen: a button of the banner, or a row. */
+sealed interface HomeSpot {
+    data object Play : HomeSpot
+    data object GoToAlbum : HomeSpot
+    data class Row(val row: HomeRow) : HomeSpot
+}
+
 sealed interface Screen {
     data object Home : Screen
+    data object Library : Screen
+    data object Settings : Screen
     data class Detail(val item: LibraryItem, val list: ListState) : Screen
     data object Search : Screen
     data object NowPlaying : Screen
@@ -55,6 +77,20 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     var tabs by mutableStateOf<Map<Tab, ListState>>(emptyMap())
         private set
     val screens = mutableStateListOf<Screen>(Screen.Home)
+
+    var rows by mutableStateOf<Map<HomeRow, ListState>>(emptyMap())
+        private set
+    var featured by mutableStateOf<Featured?>(null)
+        private set
+    /** False until the server has said what the banner holds, if anything. */
+    var featuredKnown by mutableStateOf(false)
+        private set
+    var homeScroll = ScrollState(0)
+        private set
+    var homeSpot: HomeSpot = HomeSpot.Play
+    /** Set when the home screen should take focus, at [homeSpot], the next time it is shown. */
+    var homeTakeFocus by mutableStateOf(false)
+    private var featuredJob: Job? = null
 
     var search by mutableStateOf("")
         private set
@@ -80,7 +116,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (session == this.session && !again) return
         this.session = session
         tabs = Tab.entries.associateWith { tabList(session, it) }
-        tabs.getValue(tab).takeFocus = true
+        rows = HomeRow.entries.associateWith { list(session, it.query, HOME_ROW) }
+        featured = null
+        featuredKnown = false
+        homeScroll = ScrollState(0)
+        homeSpot = HomeSpot.Play
+        homeTakeFocus = true
+        pickFeatured()
         screens.clear()
         screens.add(Screen.Home)
         type("")
@@ -91,6 +133,37 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val session = session
         if (chosen == Tab.FAVORITES && session != null) tabs = tabs + (chosen to tabList(session, chosen))
         tab = chosen
+    }
+
+    /** Puts another random song in the banner. */
+    private fun pickFeatured() {
+        val session = session ?: return
+        featuredJob?.cancel()
+        featuredJob = viewModelScope.launch {
+            try {
+                featured = client.featured(session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Whatever was there stays; the rows below say if the server can't be reached.
+            }
+            featuredKnown = true
+        }
+    }
+
+    fun showLibrary() {
+        if (screens.last() == Screen.Library) return
+        screens.add(Screen.Library)
+        select(tab)
+        tabs.getValue(tab).takeFocus = true
+    }
+
+    fun showHome() {
+        while (back()) Unit
+    }
+
+    fun showSettings() {
+        screens.add(Screen.Settings)
     }
 
     private fun tabList(session: Session, tab: Tab) =
@@ -172,9 +245,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     /** Returns false on the first screen, where Back should leave the app. */
     fun back(): Boolean {
         if (screens.size == 1) return false
-        screens.removeAt(screens.lastIndex)
+        val left = screens.removeAt(screens.lastIndex)
         (screens.last() as? Screen.Detail)?.let { it.list.takeFocus = true }
-        if (screens.last() == Screen.Home) tabs.getValue(tab).takeFocus = true
+        if (screens.last() == Screen.Library) tabs.getValue(tab).takeFocus = true
+        if (screens.last() == Screen.Home) {
+            // Coming back from the library is a fresh visit; anything else returns to the same place.
+            if (left == Screen.Library) {
+                homeSpot = HomeSpot.Play
+                pickFeatured()
+            }
+            homeTakeFocus = true
+        }
         return true
     }
 
@@ -233,6 +314,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val PAGE = 60
+        const val HOME_ROW = 20
         const val QUEUE_LIMIT = 500
     }
 }

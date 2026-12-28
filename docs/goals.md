@@ -23,7 +23,8 @@ Public and open source, distributed as APKs through GitHub for sideloading. It h
 
 ### Browsing
 
-- Home is the album list, with tabs for Albums, Artists, Songs, Playlists and Favorites. Each row has its cover on the left of the name.
+- Home has a banner with a random favorite song, above rows for most played, exploring the library and recently released albums.
+- Library has tabs for Albums, Artists, Songs, Playlists and Favorites. Each row has its cover on the left of the name.
 - A–Z jump for large libraries.
 - Basic search with the on-screen keyboard.
 

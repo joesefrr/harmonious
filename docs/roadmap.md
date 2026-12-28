@@ -32,7 +32,7 @@ Milestones toward the [version 1 goals](goals.md). Each one ends with something 
 ## M3: Library browsing
 
 - Shared glass components and theme, based on the M0 prototype.
-- Album list as home, covers on the left, with Albums, Artists, Songs, Playlists and Favorites tabs.
+- Album list as home (replaced by the home screen in M4.5), covers on the left, with Albums, Artists, Songs, Playlists and Favorites tabs.
 - Album and artist detail pages.
 - A–Z jump, paging for large libraries, and image caching.
 - Search with the on-screen keyboard.
@@ -48,6 +48,14 @@ Milestones toward the [version 1 goals](goals.md). Each one ends with something 
 - View, reorder and remove queue items; "play next" and "add to queue".
 
 **Done when:** the queue can be managed entirely from the remote.
+
+## M4.5: Home screen
+
+- Home opens on a banner with a random favorite song (any song if there are no favorites), above three rows: most played songs, random albums to explore, and recently released albums.
+- Home, Library, Search and Settings along the top; the album, artist, song, playlist and favorite lists move under Library.
+- Most played follows Jellyfin's play counts. Songs played in Harmonious don't count until playback reporting arrives in M6.
+
+**Done when:** every row can be browsed and played from with the remote, and focus returns to where it was after going back.
 
 ## M5: Lyrics, playlists and favorites
 

@@ -31,9 +31,11 @@ import org.jellyfin.sdk.model.api.BaseItemDtoQueryResult
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
+import org.jellyfin.sdk.model.api.SortOrder
 import java.util.UUID
 
 data class Server(val url: String, val name: String, val quickConnect: Boolean)
@@ -162,6 +164,19 @@ class JellyfinClient(context: Context) {
                 limit = limit,
             ).content
             Query.Favorites -> error("Handled above")
+            Query.MostPlayed -> items(
+                api, BaseItemKind.AUDIO, start, limit,
+                sortBy = listOf(ItemSortBy.PLAY_COUNT, ItemSortBy.SORT_NAME),
+                sortOrder = listOf(SortOrder.DESCENDING, SortOrder.ASCENDING),
+                filters = listOf(ItemFilter.IS_PLAYED),
+            )
+            Query.Explore -> items(api, BaseItemKind.MUSIC_ALBUM, start, limit, sortBy = listOf(ItemSortBy.RANDOM))
+            // By year first, as not every album has a full release date.
+            Query.NewReleases -> items(
+                api, BaseItemKind.MUSIC_ALBUM, start, limit,
+                sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
+                sortOrder = listOf(SortOrder.DESCENDING, SortOrder.DESCENDING, SortOrder.ASCENDING),
+            )
             is Query.Search -> when (query.kind) {
                 Kind.ARTIST -> api.artistApi.getAlbumArtists(searchTerm = query.term, limit = limit).content
                 Kind.ALBUM -> items(api, BaseItemKind.MUSIC_ALBUM, start, limit, term = query.term)
@@ -170,7 +185,34 @@ class JellyfinClient(context: Context) {
             }
         }
         val hasAlac = hasDecoder("audio/alac")
-        Page(result.items.map { item(api, it, hasAlac) }, result.totalRecordCount)
+        // The home screen shows covers much larger than a list row does.
+        val onHome = query == Query.MostPlayed || query == Query.Explore || query == Query.NewReleases
+        val artWidth = if (onHome) CARD_ART else ROW_ART
+        Page(result.items.map { item(api, it, hasAlac, artWidth) }, result.totalRecordCount)
+    }
+
+    /** A random favorite song, or any song if none is a favorite; null if there are no songs. */
+    suspend fun featured(session: Session): Featured? = withContext(Dispatchers.IO) {
+        val api = api(session)
+        suspend fun random(favoritesOnly: Boolean) = items(
+            api, BaseItemKind.AUDIO, 0, 1,
+            sortBy = listOf(ItemSortBy.RANDOM),
+            favoritesOnly = favoritesOnly,
+        ).items.firstOrNull()
+
+        val favorite = random(favoritesOnly = true)
+        val dto = favorite ?: random(favoritesOnly = false) ?: return@withContext null
+        val song = item(api, dto, hasDecoder("audio/alac"), CARD_ART)
+        val album = dto.albumId?.let { albumId ->
+            LibraryItem(
+                id = albumId.toString(),
+                kind = Kind.ALBUM,
+                title = dto.album.orEmpty(),
+                subtitle = dto.albumArtist.orEmpty(),
+                artUrl = song.artUrl,
+            )
+        }
+        Featured(song, album, favorite != null)
     }
 
     /** Favorite artists, then albums, playlists and songs; at most [limit] of each kind. */
@@ -243,10 +285,14 @@ class JellyfinClient(context: Context) {
         sortBy: List<ItemSortBy> = listOf(ItemSortBy.SORT_NAME),
         term: String? = null,
         favoritesOnly: Boolean = false,
+        sortOrder: List<SortOrder>? = null,
+        filters: List<ItemFilter>? = null,
     ): BaseItemDtoQueryResult = api.libraryApi.getItems(
         includeItemTypes = listOf(type),
         recursive = true,
         sortBy = sortBy,
+        sortOrder = sortOrder,
+        filters = filters,
         searchTerm = term,
         isFavorite = if (favoritesOnly) true else null,
         fields = if (type == BaseItemKind.AUDIO) listOf(ItemFields.MEDIA_SOURCES) else null,
@@ -255,7 +301,7 @@ class JellyfinClient(context: Context) {
         enableTotalRecordCount = true,
     ).content
 
-    private fun item(api: ApiClient, item: BaseItemDto, hasAlac: Boolean): LibraryItem {
+    private fun item(api: ApiClient, item: BaseItemDto, hasAlac: Boolean, artWidth: Int = ROW_ART): LibraryItem {
         val kind = when (item.type) {
             BaseItemKind.MUSIC_ALBUM -> Kind.ALBUM
             BaseItemKind.MUSIC_ARTIST -> Kind.ARTIST
@@ -279,7 +325,7 @@ class JellyfinClient(context: Context) {
                 Kind.ARTIST -> "Artist"
                 Kind.PLAYLIST -> "Playlist"
             },
-            artUrl = artId?.let { api.imageApi.getItemImageUrl(it, ImageType.PRIMARY, maxWidth = 160) },
+            artUrl = artId?.let { api.imageApi.getItemImageUrl(it, ImageType.PRIMARY, maxWidth = artWidth) },
             track = if (kind == Kind.SONG) track(api, item, artists, hasAlac) else null,
         )
     }
@@ -323,6 +369,11 @@ class JellyfinClient(context: Context) {
     private fun session(server: Server, result: AuthenticationResult): Session {
         val token = result.accessToken ?: throw SignInError("The server didn't return a session.")
         return Session(server.url, server.name, result.user?.name.orEmpty(), token)
+    }
+
+    private companion object {
+        const val ROW_ART = 160
+        const val CARD_ART = 320
     }
 
     private inline fun <T> optional(block: () -> T): T? = try {

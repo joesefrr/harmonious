@@ -34,10 +34,18 @@ sealed interface Query {
 
     /** Everything marked as a favorite, of every kind, fetched in one go. */
     data object Favorites : Query
+
+    /** The home screen's rows: songs by play count, a random pick of albums, and albums by release. */
+    data object MostPlayed : Query
+    data object Explore : Query
+    data object NewReleases : Query
     data class ArtistAlbums(val artistId: String) : Query
     data class AlbumTracks(val albumId: String) : Query
     data class PlaylistTracks(val playlistId: String) : Query
     data class Search(val kind: Kind, val term: String) : Query
 }
+
+/** The song in the home screen's banner, and the album it is from where the server knows it. */
+data class Featured(val song: LibraryItem, val album: LibraryItem?, val favorite: Boolean)
 
 data class Page(val items: List<LibraryItem>, val total: Int)
