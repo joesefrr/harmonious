@@ -58,7 +58,7 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, QueueShuffle(player))
             .setSessionActivity(openApp)
             .setCallback(Callback(store))
             .build()

@@ -63,6 +63,7 @@ fun ColumnScope.Search(glass: Glass, library: LibraryViewModel, player: PlayerVi
                             modifier = Modifier.focusRequester(focus)
                                 .onFocusChanged { if (it.isFocused) library.searchFocus = item.id },
                             right = right,
+                            onLongClick = { library.openMenu(item) },
                         )
                     }
                 }

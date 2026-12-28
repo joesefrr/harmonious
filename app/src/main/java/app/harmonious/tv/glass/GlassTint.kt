@@ -25,3 +25,32 @@ fun artBrightness(argb: IntArray): Float {
     luma.sort()
     return luma[(luma.size - 1) * 3 / 4]
 }
+
+/**
+ * A colour to stand for an image: the average of its pixels, favouring colourful ones over grey,
+ * black and white, then darkened as far as white text needs.
+ */
+fun artColor(argb: IntArray): Int {
+    var red = 0f
+    var green = 0f
+    var blue = 0f
+    var total = 0f
+    for (c in argb) {
+        val r = (c shr 16 and 0xFF) / 255f
+        val g = (c shr 8 and 0xFF) / 255f
+        val b = (c and 0xFF) / 255f
+        val chroma = maxOf(r, g, b) - minOf(r, g, b)
+        val weight = 0.02f + chroma * chroma
+        red += r * weight
+        green += g * weight
+        blue += b * weight
+        total += weight
+    }
+    if (total == 0f) return 0xFF202020.toInt()
+    val strongest = maxOf(red, green, blue) / total
+    val scale = if (strongest > MAX_CHANNEL) MAX_CHANNEL / strongest else 1f
+    fun channel(sum: Float) = (sum / total * scale * 255).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (channel(red) shl 16) or (channel(green) shl 8) or channel(blue)
+}
+
+private const val MAX_CHANNEL = 0.6f

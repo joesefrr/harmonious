@@ -41,10 +41,17 @@ fun Cover(url: String?, title: String, size: Dp, modifier: Modifier = Modifier) 
  * focus. Pressing right goes to [right], so the player is reachable from the middle of a long list.
  */
 @Composable
-fun ItemRow(item: LibraryItem?, onClick: () -> Unit, modifier: Modifier = Modifier, right: FocusRequester? = null) {
+fun ItemRow(
+    item: LibraryItem?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    right: FocusRequester? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
     ListItem(
         selected = false,
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.focusProperties { if (right != null) this.right = right },
         colors = ListItemDefaults.colors(
             contentColor = Color.White,

@@ -47,13 +47,16 @@ fun ColumnScope.Detail(
                 )
             }
             if (item.kind != Kind.ARTIST) {
-                Button(onClick = { player.play(items.loadedFrom(0).mapNotNull { it.track }) }) { Text("Play") }
+                val tracks = { items.loadedFrom(0).mapNotNull { it.track } }
+                Button(onClick = { player.play(tracks()) }) { Text("Play") }
+                Button(onClick = { player.playNext(tracks()) }) { Text("Play next") }
+                Button(onClick = { player.addToQueue(tracks()) }) { Text("Add to queue") }
             }
         }
     }
 
     glass.Panel(Modifier.weight(1f).fillMaxWidth()) {
-        PagedColumn(screen.list, "Nothing here yet.", right) { index, chosen ->
+        PagedColumn(screen.list, "Nothing here yet.", right, library::openMenu) { index, chosen ->
             if (chosen.kind == Kind.SONG) {
                 // The whole album or playlist is queued, so Previous can go back.
                 val all = (0 until index).mapNotNull { items[it]?.track }

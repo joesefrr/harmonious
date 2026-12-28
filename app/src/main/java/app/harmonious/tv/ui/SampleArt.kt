@@ -6,13 +6,14 @@ import android.graphics.Paint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.harmonious.tv.glass.artBrightness
+import app.harmonious.tv.ui.components.ScreenArt
 import kotlin.random.Random
 
 /** Generated stand-in for album art, until the app reads real covers from Jellyfin. */
-class SampleAlbum(val title: String, val artist: String, seed: Int, colors: IntArray) {
-    val art: ImageBitmap
-    val blurred: ImageBitmap
-    val brightness: Float
+class SampleAlbum(val title: String, val artist: String, seed: Int, colors: IntArray) : ScreenArt {
+    override val art: ImageBitmap
+    override val blurred: ImageBitmap
+    override val brightness: Float
 
     init {
         val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)

@@ -18,14 +18,13 @@ import app.harmonious.tv.glass.GlassPanel
 import app.harmonious.tv.glass.GlassTier
 import app.harmonious.tv.glass.backdropSource
 import app.harmonious.tv.glass.rememberBackdrop
-import app.harmonious.tv.ui.SampleAlbum
 
 /** What the panels of one screen share: the background they sample and how well this device can. */
 class Glass(val backdrop: Backdrop, val tier: GlassTier)
 
 /** Background art with [content] on top; panels made with [Panel] show it through. */
 @Composable
-fun GlassScreen(background: SampleAlbum, content: @Composable BoxScope.(Glass) -> Unit) {
+fun GlassScreen(background: ScreenArt, content: @Composable BoxScope.(Glass) -> Unit) {
     val backdrop = rememberBackdrop()
     val glass = remember(backdrop) { Glass(backdrop, GlassTier.best(Build.VERSION.SDK_INT)) }
     LaunchedEffect(background) {

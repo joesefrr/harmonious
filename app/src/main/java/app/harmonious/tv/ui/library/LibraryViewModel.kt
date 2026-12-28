@@ -42,6 +42,8 @@ sealed interface Screen {
     data object Home : Screen
     data class Detail(val item: LibraryItem, val list: ListState) : Screen
     data object Search : Screen
+    data object NowPlaying : Screen
+    data object Queue : Screen
 }
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,6 +67,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         private set
     val searchScroll = LazyListState()
     var searchFocus by mutableStateOf<String?>(null)
+
+    /** What the "play next / add to queue" menu is open for. */
+    var menuFor by mutableStateOf<LibraryItem?>(null)
 
     private var searchJob: Job? = null
     private var jumpJob: Job? = null
@@ -118,6 +123,45 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 onTracks(tabs.getValue(Tab.SONGS).items.loadedFrom(index).mapNotNull { it.track })
             }
         }
+    }
+
+    /** Opens the queueing menu for a song, album or playlist. */
+    fun openMenu(item: LibraryItem) {
+        if (item.kind != Kind.ARTIST) menuFor = item
+    }
+
+    /** Hands [onTracks] the songs that [item] stands for, or null if they couldn't be fetched. */
+    fun tracksOf(item: LibraryItem, onTracks: (List<Track>?) -> Unit) {
+        item.track?.let { return onTracks(listOf(it)) }
+        val session = session ?: return
+        val query = when (item.kind) {
+            Kind.ALBUM -> Query.AlbumTracks(item.id)
+            Kind.PLAYLIST -> Query.PlaylistTracks(item.id)
+            else -> return
+        }
+        viewModelScope.launch {
+            val tracks = try {
+                client.page(session, query, 0, QUEUE_LIMIT).items.mapNotNull { it.track }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            onTracks(tracks)
+        }
+    }
+
+    fun showNowPlaying() {
+        if (screens.last() != Screen.NowPlaying) screens.add(Screen.NowPlaying)
+    }
+
+    fun showQueue() {
+        screens.add(Screen.Queue)
+    }
+
+    /** Leaves the player screens, once there is nothing left to show on them. */
+    fun closePlayer() {
+        while (screens.last() == Screen.NowPlaying || screens.last() == Screen.Queue) back()
     }
 
     fun showSearch() {

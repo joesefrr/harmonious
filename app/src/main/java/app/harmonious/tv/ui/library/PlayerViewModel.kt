@@ -14,12 +14,14 @@ import androidx.media3.session.SessionToken
 import app.harmonious.tv.data.Track
 import app.harmonious.tv.playback.PlaybackService
 import app.harmonious.tv.playback.toMediaItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class NowPlaying(
     val title: String,
     val artist: String,
+    val album: String,
     val track: Int,
     val trackCount: Int,
     val playing: Boolean,
@@ -27,7 +29,13 @@ data class NowPlaying(
     val positionMs: Long,
     val durationMs: Long,
     val artUrl: String?,
+    val shuffled: Boolean,
+    /** One of the Player.REPEAT_MODE constants. */
+    val repeat: Int,
 )
+
+/** One place in the queue. [key] stays with it as it moves, even if the same song is queued twice. */
+data class QueueEntry(val key: String, val title: String, val artist: String, val artUrl: String?)
 
 /** The screen's view of the player that lives in [PlaybackService]. */
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -35,6 +43,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var error by mutableStateOf<String?>(null)
         private set
+
+    /** The songs in the order they play. */
+    var queue by mutableStateOf<List<QueueEntry>>(emptyList())
+        private set
+
+    /** Says briefly that something was done, where the screen wouldn't otherwise show it. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+    private var noticeJob: Job? = null
 
     private val future = MediaController.Builder(
         application,
@@ -46,12 +63,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         future.addListener({
             controller?.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = refresh()
+                override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.contains(Player.EVENT_TIMELINE_CHANGED)) refreshQueue()
+                    refresh()
+                }
 
                 override fun onPlayerError(e: PlaybackException) {
                     error = "Couldn't play that track (${e.errorCodeName})."
                 }
             })
+            refreshQueue()
             refresh()
         }, application.mainExecutor)
 
@@ -67,9 +88,76 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun play(tracks: List<Track>, startAt: Int = 0) {
         error = null
         controller?.run {
+            // With shuffle on, what was chosen plays first and the rest are shuffled after it.
+            val shuffle = shuffleModeEnabled
+            shuffleModeEnabled = false
             setMediaItems(tracks.map { it.toMediaItem() }, startAt, 0)
+            shuffleModeEnabled = shuffle
             prepare()
             play()
+        }
+    }
+
+    fun playNext(tracks: List<Track>) = enqueue(tracks, "Playing next") { it.currentMediaItemIndex + 1 }
+
+    fun addToQueue(tracks: List<Track>) = enqueue(tracks, "Added to the queue") { it.mediaItemCount }
+
+    private fun enqueue(tracks: List<Track>, done: String, at: (Player) -> Int) {
+        val player = controller ?: return
+        if (tracks.isEmpty()) return
+        if (player.mediaItemCount == 0) {
+            play(tracks)
+            return
+        }
+        player.addMediaItems(at(player), tracks.map { it.toMediaItem() })
+        say("$done: ${if (tracks.size == 1) tracks.first().title else "${tracks.size} songs"}")
+    }
+
+    fun say(message: String) {
+        notice = message
+        noticeJob?.cancel()
+        noticeJob = viewModelScope.launch {
+            delay(3_000)
+            notice = null
+        }
+    }
+
+    fun playAt(index: Int) {
+        controller?.run {
+            seekTo(index, 0)
+            if (playbackState == Player.STATE_IDLE) prepare()
+            play()
+        }
+    }
+
+    fun move(from: Int, to: Int) {
+        controller?.run { if (from in 0 until mediaItemCount && to in 0 until mediaItemCount) moveMediaItem(from, to) }
+    }
+
+    fun remove(index: Int) {
+        controller?.run { if (index in 0 until mediaItemCount) removeMediaItem(index) }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        controller?.run {
+            val end = duration.takeIf { it > 0 } ?: return
+            seekTo((currentPosition + deltaMs).coerceIn(0, end))
+            refresh()
+        }
+    }
+
+    fun toggleShuffle() {
+        controller?.run { shuffleModeEnabled = !shuffleModeEnabled }
+    }
+
+    /** Off, then the whole queue, then the one song. */
+    fun cycleRepeat() {
+        controller?.run {
+            repeatMode = when (repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
         }
     }
 
@@ -102,6 +190,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         error = null
     }
 
+    private fun refreshQueue() {
+        val player = controller ?: return
+        val seen = HashMap<String, Int>()
+        queue = List(player.mediaItemCount) { index ->
+            val item = player.getMediaItemAt(index)
+            val copy = seen.merge(item.mediaId, 1, Int::plus)
+            QueueEntry(
+                key = "${item.mediaId}#$copy",
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                artUrl = item.mediaMetadata.artworkUri?.toString(),
+            )
+        }
+    }
+
     private fun refresh() {
         val player = controller ?: return
         val item = player.currentMediaItem
@@ -109,6 +212,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             NowPlaying(
                 title = it.mediaMetadata.title?.toString().orEmpty(),
                 artist = it.mediaMetadata.artist?.toString().orEmpty(),
+                album = it.mediaMetadata.albumTitle?.toString().orEmpty(),
                 track = player.currentMediaItemIndex + 1,
                 trackCount = player.mediaItemCount,
                 playing = player.isPlaying,
@@ -116,6 +220,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 durationMs = player.duration.coerceAtLeast(0),
                 artUrl = it.mediaMetadata.artworkUri?.toString(),
+                shuffled = player.shuffleModeEnabled,
+                repeat = player.repeatMode,
             )
         }
     }

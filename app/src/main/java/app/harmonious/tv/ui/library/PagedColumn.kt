@@ -24,6 +24,7 @@ fun PagedColumn(
     state: ListState,
     empty: String,
     right: FocusRequester?,
+    onLongClick: (item: LibraryItem) -> Unit,
     onClick: (index: Int, item: LibraryItem) -> Unit,
 ) {
     val items = state.items
@@ -56,6 +57,7 @@ fun PagedColumn(
                     onClick = { if (item != null) onClick(index, item) },
                     modifier = Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) state.focused = index },
                     right = right,
+                    onLongClick = { if (item != null) onLongClick(item) },
                 )
             }
         }

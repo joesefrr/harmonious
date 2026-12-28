@@ -35,6 +35,9 @@ import app.harmonious.tv.ui.SampleAlbum
 import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.GlassScreen
 import app.harmonious.tv.ui.components.Panel
+import app.harmonious.tv.ui.components.rememberArtBackground
+import app.harmonious.tv.ui.player.NowPlayingScreen
+import app.harmonious.tv.ui.player.QueueScreen
 
 @Composable
 fun LibraryScreen(
@@ -52,7 +55,12 @@ fun LibraryScreen(
     val playerFocus = remember { FocusRequester() }
     BackHandler(enabled = library.screens.size > 1) { library.back() }
 
-    GlassScreen(background) { glass ->
+    val inPlayer = screen == Screen.NowPlaying || screen == Screen.Queue
+    val nothingPlaying = player.nowPlaying == null
+    LaunchedEffect(inPlayer, nothingPlaying) { if (inPlayer && nothingPlaying) library.closePlayer() }
+    val art = rememberArtBackground(player.nowPlaying?.artUrl, background)
+
+    GlassScreen(if (inPlayer) art else background) { glass ->
         Column(
             Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -62,10 +70,14 @@ fun LibraryScreen(
                 Screen.Home -> Home(glass, library, session, player, right, onSignOut, onGlassTest)
                 is Screen.Detail -> Detail(glass, screen, library, player, right)
                 Screen.Search -> Search(glass, library, player, right)
+                Screen.NowPlaying -> NowPlayingScreen(glass, library, player)
+                Screen.Queue -> QueueScreen(glass, player)
             }
+            player.notice?.let { Text(it, color = Color.White, fontSize = 14.sp) }
             player.error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
-            glass.MiniPlayer(player, playerFocus)
+            if (!inPlayer) glass.MiniPlayer(player, playerFocus, library::showNowPlaying)
         }
+        library.menuFor?.let { QueueMenu(it, library, player) }
     }
 }
 
@@ -114,7 +126,7 @@ private fun ColumnScope.Home(
         } else {
             "No ${tab.label.lowercase()} on this server."
         }
-        PagedColumn(state, empty, right) { index, item ->
+        PagedColumn(state, empty, right, library::openMenu) { index, item ->
             when {
                 item.kind != Kind.SONG -> library.show(item)
                 tab == Tab.SONGS -> library.songsFrom(index) { player.play(it) }
