@@ -17,6 +17,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -34,6 +35,11 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.tv:tv-material:1.1.0")
     implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("org.jellyfin.sdk:jellyfin-core:1.9.4")
+    // The SDK logs through SLF4J but leaves adding it to the app; without it the first request crashes.
+    implementation("org.slf4j:slf4j-api:2.0.20")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     testImplementation("junit:junit:4.13.2")
 }
