@@ -10,7 +10,7 @@ Public and open source, distributed as APKs through GitHub for sideloading. It h
 
 | Problem with current Jellyfin TV apps | What Harmonious does |
 | --- | --- |
-| Browsing is clunky with a remote | A library grid built for the D-pad |
+| Browsing is clunky with a remote | Library lists with cover art, built for the D-pad |
 | Video-first UI where music is an afterthought | Music only, designed around album art |
 | Weak now playing screen | Full-screen player with synced lyrics and queue control |
 | Playback problems | Gapless, direct play, level volume, keeps playing in the background |
@@ -23,7 +23,7 @@ Public and open source, distributed as APKs through GitHub for sideloading. It h
 
 ### Browsing
 
-- Home is a large album grid with tabs for Artists, Albums, Songs and Playlists.
+- Home is the album list, with tabs for Albums, Artists, Songs, Playlists and Favorites. Each row has its cover on the left of the name.
 - A–Z jump for large libraries.
 - Basic search with the on-screen keyboard.
 

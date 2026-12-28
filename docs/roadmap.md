@@ -32,7 +32,7 @@ Milestones toward the [version 1 goals](goals.md). Each one ends with something 
 ## M3: Library browsing
 
 - Shared glass components and theme, based on the M0 prototype.
-- Album grid as home, with Artists, Albums, Songs and Playlists tabs.
+- Album list as home, covers on the left, with Albums, Artists, Songs, Playlists and Favorites tabs.
 - Album and artist detail pages.
 - A–Z jump, paging for large libraries, and image caching.
 - Search with the on-screen keyboard.

@@ -26,6 +26,7 @@ data class NowPlaying(
     val buffering: Boolean,
     val positionMs: Long,
     val durationMs: Long,
+    val artUrl: String?,
 )
 
 /** The screen's view of the player that lives in [PlaybackService]. */
@@ -63,10 +64,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun play(tracks: List<Track>) {
+    fun play(tracks: List<Track>, startAt: Int = 0) {
         error = null
         controller?.run {
-            setMediaItems(tracks.map { it.toMediaItem() })
+            setMediaItems(tracks.map { it.toMediaItem() }, startAt, 0)
             prepare()
             play()
         }
@@ -114,6 +115,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 buffering = player.playbackState == Player.STATE_BUFFERING,
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 durationMs = player.duration.coerceAtLeast(0),
+                artUrl = it.mediaMetadata.artworkUri?.toString(),
             )
         }
     }

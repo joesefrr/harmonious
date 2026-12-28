@@ -1,42 +1,41 @@
 package app.harmonious.tv.ui.library
 
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
-import androidx.tv.material3.ListItem
-import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import app.harmonious.tv.data.Kind
+import app.harmonious.tv.data.LibraryItem
 import app.harmonious.tv.data.Session
-import app.harmonious.tv.glass.GlassPanel
-import app.harmonious.tv.glass.GlassTier
-import app.harmonious.tv.glass.backdropSource
-import app.harmonious.tv.glass.rememberBackdrop
+import app.harmonious.tv.data.letters
 import app.harmonious.tv.ui.SampleAlbum
+import app.harmonious.tv.ui.components.Glass
+import app.harmonious.tv.ui.components.GlassScreen
+import app.harmonious.tv.ui.components.Panel
 
-/** A plain album list and player, standing in until library browsing (M3) and now playing (M4). */
 @Composable
 fun LibraryScreen(
     background: SampleAlbum,
@@ -46,96 +45,113 @@ fun LibraryScreen(
     onGlassTest: () -> Unit,
     library: LibraryViewModel = viewModel(),
 ) {
-    val backdrop = rememberBackdrop()
-    val tier = remember { GlassTier.best(android.os.Build.VERSION.SDK_INT) }
-    val albums = library.albums
-    val first = remember { FocusRequester() }
+    LaunchedEffect(session) { library.open(session) }
+    if (library.tabs.isEmpty()) return
 
-    LaunchedEffect(background) {
-        backdrop.blurredArt = background.blurred
-        backdrop.brightness = background.brightness
-    }
-    LaunchedEffect(session) { library.load(session) }
-    LaunchedEffect(albums) { if (!albums.isNullOrEmpty()) first.requestFocus() }
+    val screen = library.screens.last()
+    val playerFocus = remember { FocusRequester() }
+    BackHandler(enabled = library.screens.size > 1) { library.back() }
 
-    Box(Modifier.fillMaxSize()) {
-        Image(
-            bitmap = background.art,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().onSizeChanged { backdrop.size = it }.backdropSource(backdrop),
-        )
+    GlassScreen(background) { glass ->
         Column(
             Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Albums", color = Color.White, fontSize = 28.sp, modifier = Modifier.weight(1f))
-                Button(onClick = { library.load(session, again = true) }) { Text("Reload") }
-                Button(onClick = onGlassTest) { Text("Glass test") }
-                Button(onClick = onSignOut) { Text("Sign out") }
+            val right = playerFocus.takeIf { player.nowPlaying != null }
+            when (screen) {
+                Screen.Home -> Home(glass, library, session, player, right, onSignOut, onGlassTest)
+                is Screen.Detail -> Detail(glass, screen, library, player, right)
+                Screen.Search -> Search(glass, library, player, right)
             }
-
-            GlassPanel(backdrop, tier, Modifier.weight(1f).fillMaxWidth(), contentPadding = 12.dp) {
-                when {
-                    albums == null -> Text(library.error ?: "Loading albums…", color = Color.White)
-                    albums.isEmpty() -> Text("No albums on this server.", color = Color.White)
-                    else -> LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        itemsIndexed(albums, key = { _, album -> album.id }) { index, album ->
-                            ListItem(
-                                selected = false,
-                                colors = ListItemDefaults.colors(
-                                    contentColor = Color.White,
-                                    focusedContainerColor = Color.White,
-                                    focusedContentColor = Color.Black,
-                                ),
-                                scale = ListItemDefaults.scale(focusedScale = 1.02f),
-                                onClick = { library.open(session, album, player::play) },
-                                modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
-                                headlineContent = { Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = { Text(album.artist, maxLines = 1) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            val message = player.error ?: library.error.takeIf { albums != null }
-            if (message != null) Text(message, color = Color(0xFFFFB4AB), fontSize = 15.sp)
-
-            PlayerBar(player) { content -> GlassPanel(backdrop, tier, Modifier.fillMaxWidth(), contentPadding = 14.dp) { content() } }
+            player.error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
+            glass.MiniPlayer(player, playerFocus)
         }
     }
+}
+
+/** Opens what was chosen; a song plays, followed by the songs after it in [following]. */
+fun choose(item: LibraryItem, following: List<LibraryItem>, library: LibraryViewModel, player: PlayerViewModel) {
+    if (item.kind == Kind.SONG) player.play(following.mapNotNull { it.track }) else library.show(item)
 }
 
 @Composable
-private fun PlayerBar(player: PlayerViewModel, panel: @Composable (@Composable () -> Unit) -> Unit) {
-    val playing = player.nowPlaying ?: return
-    panel {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(playing.title, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${playing.artist} · track ${playing.track} of ${playing.trackCount} · " +
-                        if (playing.buffering) "loading…" else "${time(playing.positionMs)} / ${time(playing.durationMs)}",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                )
+private fun ColumnScope.Home(
+    glass: Glass,
+    library: LibraryViewModel,
+    session: Session,
+    player: PlayerViewModel,
+    right: FocusRequester?,
+    onSignOut: () -> Unit,
+    onGlassTest: () -> Unit,
+) {
+    val tab = library.tab
+    val state = library.tabs.getValue(tab)
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tab.entries.forEach {
+            Button(
+                onClick = { library.select(it) },
+                // The chosen tab stays filled while focus is elsewhere.
+                colors = if (it == tab) {
+                    ButtonDefaults.colors(containerColor = Color.White, contentColor = Color.Black)
+                } else {
+                    ButtonDefaults.colors(containerColor = Color.White.copy(alpha = 0.18f), contentColor = Color.White)
+                },
+            ) { Text(it.label) }
+        }
+        Spacer(Modifier.weight(1f))
+        Button(onClick = library::showSearch) { Text("Search") }
+        Button(onClick = { library.open(session, again = true) }) { Text("Reload") }
+        Button(onClick = onGlassTest) { Text("Glass test") }
+        Button(onClick = onSignOut) { Text("Sign out") }
+    }
+
+    if (tab != Tab.PLAYLISTS && tab != Tab.FAVORITES) LetterBar(state.items.total, library::jumpTo)
+
+    glass.Panel(Modifier.weight(1f).fillMaxWidth()) {
+        val empty = if (tab == Tab.FAVORITES) {
+            "No favorites yet. Mark music as a favorite in Jellyfin and it shows up here."
+        } else {
+            "No ${tab.label.lowercase()} on this server."
+        }
+        PagedColumn(state, empty, right) { index, item ->
+            when {
+                item.kind != Kind.SONG -> library.show(item)
+                tab == Tab.SONGS -> library.songsFrom(index) { player.play(it) }
+                // The favorite songs are queued together, so Previous can go back.
+                else -> {
+                    val before = (0 until index).mapNotNull { state.items[it]?.track }
+                    player.play(before + state.items.loadedFrom(index).mapNotNull { it.track }, startAt = before.size)
+                }
             }
-            Button(onClick = player::previous) { Text("Previous") }
-            Button(onClick = player::togglePlay) { Text(if (playing.playing) "Pause" else "Play") }
-            Button(onClick = player::next) { Text("Next") }
         }
     }
 }
 
-private fun time(ms: Long): String = "%d:%02d".format(ms / 60_000, ms / 1_000 % 60)
+/** Jumps the list to a letter; '#' goes back to the top. */
+@Composable
+private fun LetterBar(total: Int?, onJump: (Char) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        letters.forEach { letter ->
+            Surface(
+                onClick = { onJump(letter) },
+                modifier = Modifier.weight(1f).height(26.dp),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Black.copy(alpha = 0.35f),
+                    contentColor = Color.White,
+                    focusedContainerColor = Color.White,
+                    focusedContentColor = Color.Black,
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.25f),
+            ) {
+                Text(letter.toString(), Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = TextAlign.Center, fontSize = 14.sp)
+            }
+        }
+        Text(
+            total?.toString().orEmpty(),
+            Modifier.padding(start = 12.dp),
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+        )
+    }
+}

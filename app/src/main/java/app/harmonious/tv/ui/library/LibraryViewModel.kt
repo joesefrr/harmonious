@@ -1,61 +1,194 @@
 package app.harmonious.tv.ui.library
 
 import android.app.Application
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.harmonious.tv.data.Album
 import app.harmonious.tv.data.JellyfinClient
+import app.harmonious.tv.data.Kind
+import app.harmonious.tv.data.LibraryItem
+import app.harmonious.tv.data.PagedList
+import app.harmonious.tv.data.Query
 import app.harmonious.tv.data.Session
 import app.harmonious.tv.data.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jellyfin.sdk.api.client.exception.ApiClientException
+
+enum class Tab(val label: String, val query: Query) {
+    ALBUMS("Albums", Query.Albums),
+    ARTISTS("Artists", Query.Artists),
+    SONGS("Songs", Query.Songs),
+    PLAYLISTS("Playlists", Query.Playlists),
+    FAVORITES("Favorites", Query.Favorites),
+}
+
+/** A list plus where the user was in it, so that going back returns to the same row. */
+class ListState(val items: PagedList) {
+    val scroll = LazyListState()
+    var focused by mutableIntStateOf(0)
+
+    /** Set when the list should take focus, at [focused], the next time it is shown. */
+    var takeFocus by mutableStateOf(false)
+}
+
+sealed interface Screen {
+    data object Home : Screen
+    data class Detail(val item: LibraryItem, val list: ListState) : Screen
+    data object Search : Screen
+}
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val client = JellyfinClient(application)
+    private var session: Session? = null
 
-    /** Null while loading. */
-    var albums by mutableStateOf<List<Album>?>(null)
+    var tab by mutableStateOf(Tab.ALBUMS)
         private set
-    var error by mutableStateOf<String?>(null)
+    var tabs by mutableStateOf<Map<Tab, ListState>>(emptyMap())
         private set
+    val screens = mutableStateListOf<Screen>(Screen.Home)
 
-    private var loadedFor: Session? = null
-    private var trackJob: Job? = null
+    var search by mutableStateOf("")
+        private set
+    /** Results by kind; null until something has been searched for. */
+    var results by mutableStateOf<List<Pair<String, List<LibraryItem>>>?>(null)
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    var searchFailed by mutableStateOf(false)
+        private set
+    val searchScroll = LazyListState()
+    var searchFocus by mutableStateOf<String?>(null)
 
-    fun load(session: Session, again: Boolean = false) {
-        if (session == loadedFor && !again) return
-        loadedFor = session
-        albums = null
-        error = null
-        viewModelScope.launch {
-            request("Couldn't load your albums.") { albums = client.albums(session) }
-        }
+    private var searchJob: Job? = null
+    private var jumpJob: Job? = null
+    private var songsJob: Job? = null
+
+    /** Starts over for a new sign-in, or to pick up changes on the server. */
+    fun open(session: Session, again: Boolean = false) {
+        if (session == this.session && !again) return
+        this.session = session
+        tabs = Tab.entries.associateWith { tabList(session, it) }
+        tabs.getValue(tab).takeFocus = true
+        screens.clear()
+        screens.add(Screen.Home)
+        type("")
     }
 
-    /** Fetches an album's tracks and hands them to [onTracks]; a newer choice replaces an older one. */
-    fun open(session: Session, album: Album, onTracks: (List<Track>) -> Unit) {
-        trackJob?.cancel()
-        error = null
-        trackJob = viewModelScope.launch {
-            request("Couldn't open ${album.title}.") {
-                val tracks = client.tracks(session, album)
-                if (tracks.isEmpty()) error = "${album.title} has no tracks." else onTracks(tracks)
+    fun select(chosen: Tab) {
+        // Favorites get marked elsewhere, so look again each time the tab is opened.
+        val session = session
+        if (chosen == Tab.FAVORITES && session != null) tabs = tabs + (chosen to tabList(session, chosen))
+        tab = chosen
+    }
+
+    private fun tabList(session: Session, tab: Tab) =
+        list(session, tab.query, if (tab == Tab.FAVORITES) QUEUE_LIMIT else PAGE)
+
+    fun show(item: LibraryItem) {
+        val session = session ?: return
+        val query = when (item.kind) {
+            Kind.ALBUM -> Query.AlbumTracks(item.id)
+            Kind.ARTIST -> Query.ArtistAlbums(item.id)
+            Kind.PLAYLIST -> Query.PlaylistTracks(item.id)
+            Kind.SONG -> return
+        }
+        // Tracks are queued as a whole, so fetch an album or playlist in one go.
+        val pageSize = if (item.kind == Kind.ARTIST) PAGE else QUEUE_LIMIT
+        screens.add(Screen.Detail(item, list(session, query, pageSize).apply { takeFocus = true }))
+    }
+
+    /** Hands [onTracks] the songs from [index] in the Songs tab onwards, however they were paged. */
+    fun songsFrom(index: Int, onTracks: (List<Track>) -> Unit) {
+        val session = session ?: return
+        songsJob?.cancel()
+        songsJob = viewModelScope.launch {
+            try {
+                onTracks(client.page(session, Query.Songs, index, QUEUE_LIMIT).items.mapNotNull { it.track })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Play what is already on screen instead.
+                onTracks(tabs.getValue(Tab.SONGS).items.loadedFrom(index).mapNotNull { it.track })
             }
         }
     }
 
-    private suspend fun request(failure: String, block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ApiClientException) {
-            error = failure
+    fun showSearch() {
+        searchFocus = null
+        screens.add(Screen.Search)
+    }
+
+    /** Returns false on the first screen, where Back should leave the app. */
+    fun back(): Boolean {
+        if (screens.size == 1) return false
+        screens.removeAt(screens.lastIndex)
+        (screens.last() as? Screen.Detail)?.let { it.list.takeFocus = true }
+        if (screens.last() == Screen.Home) tabs.getValue(tab).takeFocus = true
+        return true
+    }
+
+    /** Moves the current tab's list to the first name starting with [letter]. */
+    fun jumpTo(letter: Char) {
+        val session = session ?: return
+        val state = tabs.getValue(tab)
+        val total = state.items.total ?: return
+        val query = tab.query
+        jumpJob?.cancel()
+        jumpJob = viewModelScope.launch {
+            try {
+                val index = client.indexOfLetter(session, query, letter, total).coerceIn(0, (total - 1).coerceAtLeast(0))
+                state.items.need(index)
+                state.focused = index
+                state.scroll.scrollToItem(index)
+                state.takeFocus = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The list is still where it was, which says enough.
+            }
         }
+    }
+
+    fun type(term: String) {
+        search = term
+        searchJob?.cancel()
+        searchFailed = false
+        val session = session
+        if (session == null || term.isBlank()) {
+            results = null
+            searching = false
+            return
+        }
+        searching = true
+        searchJob = viewModelScope.launch {
+            // Wait for a pause in typing before asking the server.
+            delay(500)
+            try {
+                results = listOf("Artists" to Kind.ARTIST, "Albums" to Kind.ALBUM, "Songs" to Kind.SONG)
+                    .map { (label, kind) -> label to client.page(session, Query.Search(kind, term.trim()), 0, 20).items }
+                    .filter { it.second.isNotEmpty() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                searchFailed = true
+            }
+            searching = false
+        }
+    }
+
+    private fun list(session: Session, query: Query, pageSize: Int = PAGE) =
+        ListState(PagedList(viewModelScope, pageSize) { start, limit -> client.page(session, query, start, limit) })
+            .also { it.items.need(0) }
+
+    private companion object {
+        const val PAGE = 60
+        const val QUEUE_LIMIT = 500
     }
 }

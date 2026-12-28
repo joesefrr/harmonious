@@ -13,10 +13,12 @@ import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.exception.SecureConnectionException
 import org.jellyfin.sdk.api.client.extensions.authenticateUserByName
 import org.jellyfin.sdk.api.client.extensions.authenticateWithQuickConnect
+import org.jellyfin.sdk.api.client.extensions.artistApi
 import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.client.extensions.systemApi
@@ -25,6 +27,7 @@ import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.api.AuthenticationResult
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemDtoQueryResult
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemFields
@@ -121,27 +124,104 @@ class JellyfinClient(context: Context) {
         optional { api(session).sessionApi.reportSessionEnded() }
     }
 
-    /** The first [limit] albums by name. The full library with paging comes with browsing (M3). */
-    suspend fun albums(session: Session, limit: Int = 200): List<Album> = withContext(Dispatchers.IO) {
-        api(session).libraryApi.getItems(
-            includeItemTypes = listOf(BaseItemKind.MUSIC_ALBUM),
-            recursive = true,
-            sortBy = listOf(ItemSortBy.SORT_NAME),
-            limit = limit,
-        ).content.items.map { Album(it.id.toString(), it.name.orEmpty(), it.albumArtist.orEmpty()) }
+    /** [limit] items of [query] starting at [start], and how many there are altogether. */
+    suspend fun page(session: Session, query: Query, start: Int, limit: Int): Page = withContext(Dispatchers.IO) {
+        val api = api(session)
+        if (query == Query.Favorites) return@withContext favorites(api, start, limit)
+        val result = when (query) {
+            Query.Albums -> items(api, BaseItemKind.MUSIC_ALBUM, start, limit)
+            Query.Songs -> items(api, BaseItemKind.AUDIO, start, limit, sortBy = listOf(ItemSortBy.NAME))
+            Query.Playlists -> items(api, BaseItemKind.PLAYLIST, start, limit)
+            Query.Artists -> api.artistApi.getAlbumArtists(
+                startIndex = start,
+                limit = limit,
+                sortBy = listOf(ItemSortBy.SORT_NAME),
+                enableTotalRecordCount = true,
+            ).content
+            is Query.ArtistAlbums -> api.libraryApi.getItems(
+                albumArtistIds = listOf(UUID.fromString(query.artistId)),
+                includeItemTypes = listOf(BaseItemKind.MUSIC_ALBUM),
+                recursive = true,
+                sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.SORT_NAME),
+                startIndex = start,
+                limit = limit,
+            ).content
+            is Query.AlbumTracks -> api.libraryApi.getItems(
+                parentId = UUID.fromString(query.albumId),
+                includeItemTypes = listOf(BaseItemKind.AUDIO),
+                recursive = true,
+                sortBy = listOf(ItemSortBy.PARENT_INDEX_NUMBER, ItemSortBy.INDEX_NUMBER, ItemSortBy.SORT_NAME),
+                fields = listOf(ItemFields.MEDIA_SOURCES),
+                startIndex = start,
+                limit = limit,
+            ).content
+            is Query.PlaylistTracks -> api.playlistApi.getPlaylistItems(
+                playlistId = UUID.fromString(query.playlistId),
+                fields = listOf(ItemFields.MEDIA_SOURCES),
+                startIndex = start,
+                limit = limit,
+            ).content
+            Query.Favorites -> error("Handled above")
+            is Query.Search -> when (query.kind) {
+                Kind.ARTIST -> api.artistApi.getAlbumArtists(searchTerm = query.term, limit = limit).content
+                Kind.ALBUM -> items(api, BaseItemKind.MUSIC_ALBUM, start, limit, term = query.term)
+                Kind.SONG -> items(api, BaseItemKind.AUDIO, start, limit, term = query.term)
+                Kind.PLAYLIST -> items(api, BaseItemKind.PLAYLIST, start, limit, term = query.term)
+            }
+        }
+        val hasAlac = hasDecoder("audio/alac")
+        Page(result.items.map { item(api, it, hasAlac) }, result.totalRecordCount)
     }
 
-    /** An album's tracks in disc and track order, each with the URL to play it from. */
-    suspend fun tracks(session: Session, album: Album): List<Track> = withContext(Dispatchers.IO) {
-        val api = api(session)
+    /** Favorite artists, then albums, playlists and songs; at most [limit] of each kind. */
+    private suspend fun favorites(api: ApiClient, start: Int, limit: Int): Page {
+        // Everything comes with the first page.
+        if (start > 0) return Page(emptyList(), start)
+        val artists = api.artistApi.getAlbumArtists(
+            isFavorite = true,
+            limit = limit,
+            sortBy = listOf(ItemSortBy.SORT_NAME),
+        ).content.items
+        val others = listOf(BaseItemKind.MUSIC_ALBUM, BaseItemKind.PLAYLIST, BaseItemKind.AUDIO)
+            .flatMap { items(api, it, 0, limit, favoritesOnly = true).items }
         val hasAlac = hasDecoder("audio/alac")
-        api.libraryApi.getItems(
-            parentId = UUID.fromString(album.id),
-            includeItemTypes = listOf(BaseItemKind.AUDIO),
-            recursive = true,
-            sortBy = listOf(ItemSortBy.PARENT_INDEX_NUMBER, ItemSortBy.INDEX_NUMBER, ItemSortBy.SORT_NAME),
-            fields = listOf(ItemFields.MEDIA_SOURCES),
-        ).content.items.map { track(api, it, album, hasAlac) }
+        val found = (artists + others).map { item(api, it, hasAlac) }.map {
+            // Albums and songs can share a name, so say which is which.
+            when (it.kind) {
+                Kind.ALBUM -> it.copy(subtitle = "Album · ${it.subtitle}")
+                Kind.SONG -> it.copy(subtitle = "Song · ${it.subtitle}")
+                else -> it
+            }
+        }
+        return Page(found, found.size)
+    }
+
+    /** Where in the list of [query] the names starting with [letter] begin. */
+    suspend fun indexOfLetter(session: Session, query: Query, letter: Char, total: Int): Int {
+        if (letter == '#') return 0
+        // Songs are listed by name, but the server's name filters go by sort name, which for a song
+        // starts with its track number. So search the list itself.
+        if (query == Query.Songs) {
+            return firstIndexAtOrAfter(letter, total) { page(session, query, it, 1).items.firstOrNull()?.title.orEmpty() }
+        }
+        return withContext(Dispatchers.IO) {
+            val api = api(session)
+            val before = letter.toString()
+            when (query) {
+                Query.Artists -> api.artistApi.getAlbumArtists(
+                    nameLessThan = before,
+                    limit = 1,
+                    enableTotalRecordCount = true,
+                ).content.totalRecordCount
+                else -> api.libraryApi.getItems(
+                    includeItemTypes = listOf(BaseItemKind.MUSIC_ALBUM),
+                    recursive = true,
+                    nameLessThan = before,
+                    limit = 1,
+                    enableTotalRecordCount = true,
+                ).content.totalRecordCount
+            }
+        }
     }
 
     /** The value of the Authorization header that media requests need. */
@@ -155,7 +235,56 @@ class JellyfinClient(context: Context) {
         )
     }
 
-    private fun track(api: ApiClient, item: BaseItemDto, album: Album, hasAlac: Boolean): Track {
+    private suspend fun items(
+        api: ApiClient,
+        type: BaseItemKind,
+        start: Int,
+        limit: Int,
+        sortBy: List<ItemSortBy> = listOf(ItemSortBy.SORT_NAME),
+        term: String? = null,
+        favoritesOnly: Boolean = false,
+    ): BaseItemDtoQueryResult = api.libraryApi.getItems(
+        includeItemTypes = listOf(type),
+        recursive = true,
+        sortBy = sortBy,
+        searchTerm = term,
+        isFavorite = if (favoritesOnly) true else null,
+        fields = if (type == BaseItemKind.AUDIO) listOf(ItemFields.MEDIA_SOURCES) else null,
+        startIndex = start,
+        limit = limit,
+        enableTotalRecordCount = true,
+    ).content
+
+    private fun item(api: ApiClient, item: BaseItemDto, hasAlac: Boolean): LibraryItem {
+        val kind = when (item.type) {
+            BaseItemKind.MUSIC_ALBUM -> Kind.ALBUM
+            BaseItemKind.MUSIC_ARTIST -> Kind.ARTIST
+            BaseItemKind.PLAYLIST -> Kind.PLAYLIST
+            else -> Kind.SONG
+        }
+        val artists = item.artists?.joinToString().orEmpty().ifEmpty { item.albumArtist.orEmpty() }
+        // A song has no picture of its own; it borrows its album's.
+        val artId = when {
+            item.imageTags?.containsKey(ImageType.PRIMARY) == true -> item.id
+            item.albumPrimaryImageTag != null -> item.albumId
+            else -> null
+        }
+        return LibraryItem(
+            id = item.id.toString(),
+            kind = kind,
+            title = item.name.orEmpty(),
+            subtitle = when (kind) {
+                Kind.ALBUM -> listOfNotNull(item.albumArtist, item.productionYear?.toString()).joinToString(" · ")
+                Kind.SONG -> listOfNotNull(artists, item.album).filter { it.isNotEmpty() }.joinToString(" · ")
+                Kind.ARTIST -> "Artist"
+                Kind.PLAYLIST -> "Playlist"
+            },
+            artUrl = artId?.let { api.imageApi.getItemImageUrl(it, ImageType.PRIMARY, maxWidth = 160) },
+            track = if (kind == Kind.SONG) track(api, item, artists, hasAlac) else null,
+        )
+    }
+
+    private fun track(api: ApiClient, item: BaseItemDto, artists: String, hasAlac: Boolean): Track {
         val source = item.mediaSources?.firstOrNull()
         val codec = source?.mediaStreams?.firstOrNull { it.type == MediaStreamType.AUDIO }?.codec
         val direct = canDirectPlay(source?.container, codec, hasAlac)
@@ -177,9 +306,9 @@ class JellyfinClient(context: Context) {
         return Track(
             id = item.id.toString(),
             title = item.name.orEmpty(),
-            artist = item.artists?.joinToString().orEmpty().ifEmpty { album.artist },
-            album = album.title,
-            artUrl = api.imageApi.getItemImageUrl(UUID.fromString(album.id), ImageType.PRIMARY, maxWidth = 640),
+            artist = artists,
+            album = item.album.orEmpty(),
+            artUrl = api.imageApi.getItemImageUrl(item.albumId ?: item.id, ImageType.PRIMARY, maxWidth = 640),
             streamUrl = withoutApiKey(url),
             transcoded = !direct,
         )
