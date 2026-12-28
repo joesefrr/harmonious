@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.Server
-import app.harmonious.tv.data.Session
 import app.harmonious.tv.glass.Backdrop
 import app.harmonious.tv.glass.GlassPanel
 import app.harmonious.tv.glass.GlassTier
@@ -161,23 +160,6 @@ fun SignInScreen(
                 Button(onClick = onQuickConnect) { Text("New code") }
             }
             Button(onClick = onChangeServer) { Text("Change server") }
-        }
-    }
-}
-
-/** Placeholder home until library browsing arrives. */
-@Composable
-fun SignedInScreen(background: SampleAlbum, session: Session, onSignOut: () -> Unit, onGlassTest: () -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
-
-    GlassCard(background) {
-        Title("Signed in as ${session.userName}")
-        Note("${session.serverName} · ${session.serverUrl}")
-        Note("Your library will appear here in a later version.")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onGlassTest, modifier = Modifier.focusRequester(first)) { Text("Glass test") }
-            Button(onClick = onSignOut) { Text("Sign out") }
         }
     }
 }

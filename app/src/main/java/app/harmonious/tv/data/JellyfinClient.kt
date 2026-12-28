@@ -1,6 +1,7 @@
 package app.harmonious.tv.data
 
 import android.content.Context
+import android.media.MediaCodecList
 import app.harmonious.tv.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -12,13 +13,25 @@ import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.exception.SecureConnectionException
 import org.jellyfin.sdk.api.client.extensions.authenticateUserByName
 import org.jellyfin.sdk.api.client.extensions.authenticateWithQuickConnect
+import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
+import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.client.extensions.systemApi
 import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.api.AuthenticationResult
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemFields
+import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.MediaStreamProtocol
+import org.jellyfin.sdk.model.api.MediaStreamType
+import java.util.UUID
 
 data class Server(val url: String, val name: String, val quickConnect: Boolean)
 
@@ -107,6 +120,73 @@ class JellyfinClient(context: Context) {
     suspend fun signOut(session: Session): Unit = withContext(Dispatchers.IO) {
         optional { api(session).sessionApi.reportSessionEnded() }
     }
+
+    /** The first [limit] albums by name. The full library with paging comes with browsing (M3). */
+    suspend fun albums(session: Session, limit: Int = 200): List<Album> = withContext(Dispatchers.IO) {
+        api(session).libraryApi.getItems(
+            includeItemTypes = listOf(BaseItemKind.MUSIC_ALBUM),
+            recursive = true,
+            sortBy = listOf(ItemSortBy.SORT_NAME),
+            limit = limit,
+        ).content.items.map { Album(it.id.toString(), it.name.orEmpty(), it.albumArtist.orEmpty()) }
+    }
+
+    /** An album's tracks in disc and track order, each with the URL to play it from. */
+    suspend fun tracks(session: Session, album: Album): List<Track> = withContext(Dispatchers.IO) {
+        val api = api(session)
+        val hasAlac = hasDecoder("audio/alac")
+        api.libraryApi.getItems(
+            parentId = UUID.fromString(album.id),
+            includeItemTypes = listOf(BaseItemKind.AUDIO),
+            recursive = true,
+            sortBy = listOf(ItemSortBy.PARENT_INDEX_NUMBER, ItemSortBy.INDEX_NUMBER, ItemSortBy.SORT_NAME),
+            fields = listOf(ItemFields.MEDIA_SOURCES),
+        ).content.items.map { track(api, it, album, hasAlac) }
+    }
+
+    /** The value of the Authorization header that media requests need. */
+    fun authorizationHeader(session: Session): String = api(session).let {
+        AuthorizationHeaderBuilder.buildHeader(
+            it.clientInfo.name,
+            it.clientInfo.version,
+            it.deviceInfo.id,
+            it.deviceInfo.name,
+            session.accessToken,
+        )
+    }
+
+    private fun track(api: ApiClient, item: BaseItemDto, album: Album, hasAlac: Boolean): Track {
+        val source = item.mediaSources?.firstOrNull()
+        val codec = source?.mediaStreams?.firstOrNull { it.type == MediaStreamType.AUDIO }?.codec
+        val direct = canDirectPlay(source?.container, codec, hasAlac)
+        val url = if (direct) {
+            api.audioApi.getAudioStreamUrl(item.id, static = true)
+        } else {
+            api.audioApi.getUniversalAudioStreamUrl(
+                item.id,
+                // Nothing is offered for direct play, so the server always converts.
+                container = emptyList(),
+                deviceId = api.deviceInfo.id,
+                audioCodec = "aac",
+                maxStreamingBitrate = 320_000,
+                audioBitRate = 320_000,
+                transcodingContainer = "ts",
+                transcodingProtocol = MediaStreamProtocol.HLS,
+            )
+        }
+        return Track(
+            id = item.id.toString(),
+            title = item.name.orEmpty(),
+            artist = item.artists?.joinToString().orEmpty().ifEmpty { album.artist },
+            album = album.title,
+            artUrl = api.imageApi.getItemImageUrl(UUID.fromString(album.id), ImageType.PRIMARY, maxWidth = 640),
+            streamUrl = withoutApiKey(url),
+            transcoded = !direct,
+        )
+    }
+
+    private fun hasDecoder(mimeType: String): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        .any { codec -> !codec.isEncoder && codec.supportedTypes.any { it.equals(mimeType, ignoreCase = true) } }
 
     private fun api(session: Session): ApiClient =
         jellyfin.createApi(baseUrl = session.serverUrl, accessToken = session.accessToken)

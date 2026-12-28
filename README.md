@@ -1,6 +1,6 @@
 # Harmonious
 
-A Jellyfin music player for Android TV and Google TV, with a liquid glass look. It can sign in to a Jellyfin 10.9+ server; browsing and playback are not built yet.
+A Jellyfin music player for Android TV and Google TV, with a liquid glass look. It can sign in to a Jellyfin 10.9+ server and play albums, also in the background; full library browsing and a now playing screen are not built yet.
 
 - [Goals](docs/goals.md)
 - [Roadmap](docs/roadmap.md)

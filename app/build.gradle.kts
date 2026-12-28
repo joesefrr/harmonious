@@ -36,6 +36,9 @@ dependencies {
     implementation("androidx.tv:tv-material:1.1.0")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
+    implementation("androidx.media3:media3-session:1.11.2")
     implementation("org.jellyfin.sdk:jellyfin-core:1.9.4")
     // The SDK logs through SLF4J but leaves adding it to the app; without it the first request crashes.
     implementation("org.slf4j:slf4j-api:2.0.20")

@@ -44,6 +44,7 @@ Milestones toward the [version 1 goals](goals.md). Each one ends with something 
 
 - Full-screen player with album art, a background tinted from the art, progress and seeking.
 - Shuffle and repeat.
+- Icons instead of text for the player controls (previous, play/pause, next, shuffle, repeat).
 - View, reorder and remove queue items; "play next" and "add to queue".
 
 **Done when:** the queue can be managed entirely from the remote.
