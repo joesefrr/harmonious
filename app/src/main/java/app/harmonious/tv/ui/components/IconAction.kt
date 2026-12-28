@@ -99,7 +99,7 @@ fun PillAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: M
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text, fontSize = 13.sp)
+            Text(text, fontSize = TextSize.caption)
         }
     }
 }

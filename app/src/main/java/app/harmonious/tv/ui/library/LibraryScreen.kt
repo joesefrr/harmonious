@@ -1,6 +1,7 @@
 package app.harmonious.tv.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -31,15 +35,18 @@ import androidx.tv.material3.Text
 import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
 import app.harmonious.tv.data.Session
+import app.harmonious.tv.data.letterOf
 import app.harmonious.tv.data.letters
 import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.GlassScreen
 import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
 import app.harmonious.tv.ui.components.ScreenArt
+import app.harmonious.tv.ui.components.TextSize
 import app.harmonious.tv.ui.components.rememberArtBackground
 import app.harmonious.tv.ui.player.NowPlayingScreen
 import app.harmonious.tv.ui.player.QueueScreen
+import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
@@ -90,7 +97,7 @@ fun LibraryScreen(
             }
             player.notice?.let { Text(it, footer, color = Color.White, fontSize = 14.sp) }
             player.error?.let { Text(it, footer, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
-            if (!inPlayer) Box(footer) { glass.MiniPlayer(player, playerFocus, compact = screen != Screen.Home, library::showNowPlaying) }
+            if (!inPlayer) Box(footer) { glass.MiniPlayer(library, player, playerFocus) }
         }
         library.menuFor?.let { QueueMenu(it, library, player) }
     }
@@ -110,16 +117,43 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
     // Past the first row the navigation makes way for the list. Moving back up brings it back, and
     // going to the player leaves things as they are.
     var inList by remember { mutableStateOf(false) }
+    // Back from further down a list returns to its tab before it leaves the library.
+    val scope = rememberCoroutineScope()
+    val tabFocus = remember { FocusRequester() }
+    var toTab by remember { mutableStateOf(false) }
+    BackHandler(enabled = inList && state.focused > 0) {
+        inList = false
+        state.focused = 0
+        scope.launch { state.scroll.scrollToItem(0) }
+        toTab = true
+    }
+    LaunchedEffect(toTab) {
+        if (!toTab) return@LaunchedEffect
+        tabFocus.requestFocus()
+        toTab = false
+    }
     val leftList = Modifier.onFocusChanged { if (it.hasFocus) inList = false }
     if (!inList || state.focused == 0) {
         TopBar(library, leftList, takeFocus = state.items.total == 0)
 
         Row(leftList, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tab.entries.forEach { NavButton(it.label, current = it == tab, onClick = { library.select(it) }) }
+            Tab.entries.forEach {
+                NavButton(
+                    it.label,
+                    { library.select(it) },
+                    if (it == tab) Modifier.focusRequester(tabFocus) else Modifier,
+                    current = it == tab,
+                )
+            }
         }
     }
 
-    if (tab != Tab.PLAYLISTS && tab != Tab.FAVORITES) LetterBar(state.items.total, library::jumpTo, leftList)
+    val lettered = tab != Tab.PLAYLISTS && tab != Tab.FAVORITES
+    val letterFocus = remember { letters.associateWith { FocusRequester() } }
+    if (lettered) {
+        val row = { letterOf(state.items[state.focused]?.title.orEmpty()) }
+        LetterBar(state.items.total, letterFocus, row, library::jumpTo, leftList)
+    }
 
     glass.Panel(Modifier.weight(1f).fillMaxWidth().onFocusChanged { if (it.hasFocus) inList = true }) {
         val empty = if (tab == Tab.FAVORITES) {
@@ -127,7 +161,10 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
         } else {
             "No ${tab.label.lowercase()} on this server."
         }
-        PagedColumn(state, empty, right, library::openMenu) { index, item ->
+        // Left goes straight to the letter the row is listed under.
+        val left: ((LibraryItem) -> FocusRequester)? =
+            if (lettered) { item -> letterFocus.getValue(letterOf(item.title)) } else null
+        PagedColumn(state, empty, right, library::openMenu, left) { index, item ->
             when {
                 item.kind != Kind.SONG -> library.show(item)
                 tab == Tab.SONGS -> library.songsFrom(index) { player.play(it) }
@@ -143,12 +180,20 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
 
 /** Jumps the list to a letter; '#' goes back to the top. */
 @Composable
-private fun LetterBar(total: Int?, onJump: (Char) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun LetterBar(
+    total: Int?,
+    focus: Map<Char, FocusRequester>,
+    current: () -> Char,
+    onJump: (Char) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Coming up from the list lands on the letter of the row that was left.
+    val enter = Modifier.focusProperties { onEnter = { focus[current()]?.requestFocus() } }.focusGroup()
+    Row(modifier.fillMaxWidth().then(enter), verticalAlignment = Alignment.CenterVertically) {
         letters.forEach { letter ->
             Surface(
                 onClick = { onJump(letter) },
-                modifier = Modifier.weight(1f).height(26.dp),
+                modifier = Modifier.weight(1f).height(26.dp).focusRequester(focus.getValue(letter)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = Color.Black.copy(alpha = 0.35f),
                     contentColor = Color.White,
@@ -164,7 +209,7 @@ private fun LetterBar(total: Int?, onJump: (Char) -> Unit, modifier: Modifier = 
             total?.toString().orEmpty(),
             Modifier.padding(start = 12.dp),
             color = Color.White.copy(alpha = 0.85f),
-            fontSize = 13.sp,
+            fontSize = TextSize.caption,
         )
     }
 }

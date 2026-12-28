@@ -23,6 +23,18 @@ fun TopBar(library: LibraryViewModel, modifier: Modifier = Modifier, takeFocus: 
     val current = remember { FocusRequester() }
     LaunchedEffect(takeFocus) { if (takeFocus) current.requestFocus() }
 
+    val search = remember { FocusRequester() }
+    val settings = remember { FocusRequester() }
+    LaunchedEffect(library.refocus) {
+        val target = when (library.refocus) {
+            Opener.SEARCH -> search
+            Opener.SETTINGS -> settings
+            else -> return@LaunchedEffect
+        }
+        target.requestFocus()
+        library.refocus = null
+    }
+
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NavButton(
             "Home",
@@ -36,8 +48,8 @@ fun TopBar(library: LibraryViewModel, modifier: Modifier = Modifier, takeFocus: 
             if (atHome) Modifier else Modifier.focusRequester(current),
             current = !atHome,
         )
-        NavButton("Search", library::showSearch)
+        NavButton("Search", library::showSearch, Modifier.focusRequester(search))
         Spacer(Modifier.weight(1f))
-        NavButton("Settings", library::showSettings)
+        NavButton("Settings", library::showSettings, Modifier.focusRequester(settings))
     }
 }

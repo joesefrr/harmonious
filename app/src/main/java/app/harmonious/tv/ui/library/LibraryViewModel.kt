@@ -61,6 +61,9 @@ sealed interface HomeSpot {
     data class Row(val row: HomeRow) : HomeSpot
 }
 
+/** A button that leads away and takes focus again on the way back. */
+enum class Opener { SEARCH, SETTINGS, MINI_TITLE, MINI_OPEN, QUEUE }
+
 sealed interface Screen {
     data object Home : Screen
     data object Library : Screen
@@ -90,10 +93,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         private set
     var homeScroll = ScrollState(0)
         private set
+    /** The last row's height, kept so that the home screen can be scrolled the same way when it returns. */
+    var homeLastRow by mutableIntStateOf(0)
     var homeSpot: HomeSpot = HomeSpot.Play
     /** Set when the home screen should take focus, at [homeSpot], the next time it is shown. */
     var homeTakeFocus by mutableStateOf(false)
     private var featuredJob: Job? = null
+
+    /** Set after going back, until the button that was left takes focus again. */
+    var refocus by mutableStateOf<Opener?>(null)
+    private val openedBy = mutableMapOf<Screen, Opener>()
 
     var search by mutableStateOf("")
         private set
@@ -135,6 +144,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         homeTakeFocus = true
         pickFeatured()
         screens.clear()
+        openedBy.clear()
+        refocus = null
         screens.add(Screen.Home)
         type("")
     }
@@ -174,6 +185,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun showSettings() {
+        openedBy[Screen.Settings] = Opener.SETTINGS
         screens.add(Screen.Settings)
     }
 
@@ -282,21 +294,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun showNowPlaying() {
-        if (screens.last() != Screen.NowPlaying) screens.add(Screen.NowPlaying)
+    fun showNowPlaying(from: Opener) {
+        if (screens.last() == Screen.NowPlaying) return
+        openedBy[Screen.NowPlaying] = from
+        screens.add(Screen.NowPlaying)
     }
 
     fun showQueue() {
+        openedBy[Screen.Queue] = Opener.QUEUE
         screens.add(Screen.Queue)
     }
 
     /** Leaves the player screens, once there is nothing left to show on them. */
     fun closePlayer() {
+        // With nothing playing, the buttons that led here are gone.
+        openedBy.remove(Screen.NowPlaying)
+        openedBy.remove(Screen.Queue)
         while (screens.last() == Screen.NowPlaying || screens.last() == Screen.Queue) back()
     }
 
     fun showSearch() {
         searchFocus = null
+        openedBy[Screen.Search] = Opener.SEARCH
         screens.add(Screen.Search)
     }
 
@@ -304,15 +323,20 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun back(): Boolean {
         if (screens.size == 1) return false
         val left = screens.removeAt(screens.lastIndex)
-        (screens.last() as? Screen.Detail)?.let { it.list.takeFocus = true }
-        if (screens.last() == Screen.Library) tabs.getValue(tab).takeFocus = true
+        refocus = openedBy.remove(left)
+        // Focus goes back to the button that was pressed where there was one, else to the list.
+        val toList = refocus == null
+        if (toList) (screens.last() as? Screen.Detail)?.let { it.list.takeFocus = true }
+        if (toList && screens.last() == Screen.Library) tabs.getValue(tab).takeFocus = true
+        // Search would otherwise start over in its box.
+        if (!toList && screens.last() == Screen.Search && searchFocus == null) searchFocus = ""
         if (screens.last() == Screen.Home) {
             // Coming back from the library is a fresh visit; anything else returns to the same place.
             if (left == Screen.Library) {
                 homeSpot = HomeSpot.Play
                 pickFeatured()
             }
-            homeTakeFocus = true
+            homeTakeFocus = toList
         }
         return true
     }

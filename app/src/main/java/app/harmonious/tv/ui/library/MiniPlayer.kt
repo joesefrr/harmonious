@@ -1,27 +1,24 @@
 package app.harmonious.tv.ui.library
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -30,27 +27,41 @@ import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.IconAction
 import app.harmonious.tv.ui.components.Icons
 import app.harmonious.tv.ui.components.Panel
+import app.harmonious.tv.ui.components.TextSize
 
 /**
- * Stays at the bottom of every library screen while there is something to play. [compact] is one
- * line without the progress bar, to leave the lists more room.
+ * Stays at the bottom of every library screen while there is something to play, one line high to
+ * leave the screen above it room.
  */
 @Composable
-fun Glass.MiniPlayer(player: PlayerViewModel, focus: FocusRequester, compact: Boolean, onOpen: () -> Unit) {
+fun Glass.MiniPlayer(library: LibraryViewModel, player: PlayerViewModel, focus: FocusRequester) {
     val playing = player.nowPlaying ?: return
-    // Coming in from the content always lands on Play/Pause.
-    val enter = Modifier.focusProperties { onEnter = { focus.requestFocus() } }.focusGroup()
+    val title = remember { FocusRequester() }
+    val open = remember { FocusRequester() }
+    LaunchedEffect(library.refocus) {
+        val target = when (library.refocus) {
+            Opener.MINI_TITLE -> title
+            Opener.MINI_OPEN -> open
+            else -> return@LaunchedEffect
+        }
+        target.requestFocus()
+        library.refocus = null
+    }
+    // Coming in from the content lands on Play/Pause, except on the way back from the full player.
+    val enter = Modifier.focusProperties {
+        onEnter = { if (library.refocus == null) focus.requestFocus() }
+    }.focusGroup()
     Panel(Modifier.fillMaxWidth().then(enter), padding = 10.dp) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f).padding(end = 12.dp)) {
                 // The cover and title open the full player too.
                 Surface(
-                    onClick = onOpen,
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { library.showNowPlaying(Opener.MINI_TITLE) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(title),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = Color.Transparent,
@@ -63,22 +74,20 @@ fun Glass.MiniPlayer(player: PlayerViewModel, focus: FocusRequester, compact: Bo
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Cover(playing.artUrl, playing.title, if (compact) 40.dp else 48.dp)
+                        Cover(playing.artUrl, playing.title, 40.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(playing.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(playing.title, fontSize = TextSize.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${playing.artist} · track ${playing.track} of ${playing.trackCount} · " +
                                     if (playing.buffering) "loading…" else "${time(playing.positionMs)} / ${time(playing.durationMs)}",
                                 color = LocalContentColor.current.copy(alpha = 0.85f),
-                                fontSize = 14.sp,
+                                fontSize = TextSize.caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
-                // Only shows how far the song is; seeking is left to the full player.
-                if (!compact) Progress(playing.positionMs, playing.durationMs)
             }
             IconAction(Icons.Previous, "Previous", player::previous)
             IconAction(
@@ -88,16 +97,8 @@ fun Glass.MiniPlayer(player: PlayerViewModel, focus: FocusRequester, compact: Bo
                 Modifier.focusRequester(focus),
             )
             IconAction(Icons.Next, "Next", player::next)
-            IconAction(Icons.Expand, "Now playing", onOpen)
+            IconAction(Icons.Expand, "Now playing", { library.showNowPlaying(Opener.MINI_OPEN) }, Modifier.focusRequester(open))
         }
-    }
-}
-
-@Composable
-private fun Progress(positionMs: Long, durationMs: Long) {
-    val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-        Box(Modifier.fillMaxWidth(progress).height(5.dp).background(Color.White.copy(alpha = 0.8f)))
     }
 }
 

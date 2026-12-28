@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The release key lives outside the repository; without it, release builds come out unsigned.
+val keystore = providers.environmentVariable("HARMONIOUS_KEYSTORE").orNull
+
 android {
     namespace = "app.harmonious.tv"
     compileSdk = 37
@@ -12,7 +15,28 @@ android {
         minSdk = 28
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = providers.environmentVariable("HARMONIOUS_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("HARMONIOUS_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("HARMONIOUS_KEY_PASSWORD").get()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Shrunk and optimized, which matters for smoothness on modest TVs.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     buildFeatures {

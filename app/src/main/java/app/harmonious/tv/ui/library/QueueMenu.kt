@@ -63,9 +63,7 @@ fun QueueMenu(item: LibraryItem, library: LibraryViewModel, player: PlayerViewMo
 
         Column(
             Modifier
-                .width(320.dp)
-                .background(Color(0xF0202028), RoundedCornerShape(24.dp))
-                .padding(24.dp)
+                .menuCard()
                 .onPreviewKeyEvent {
                     if (it.key.nativeKeyCode !in selectKeys) return@onPreviewKeyEvent false
                     if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) pressedHere = true
@@ -98,3 +96,6 @@ fun QueueMenu(item: LibraryItem, library: LibraryViewModel, player: PlayerViewMo
         }
     }
 }
+
+/** The card that menus and questions sit on. */
+fun Modifier.menuCard() = width(320.dp).background(Color(0xF0202028), RoundedCornerShape(24.dp)).padding(24.dp)

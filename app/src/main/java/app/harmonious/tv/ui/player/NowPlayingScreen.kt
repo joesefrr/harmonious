@@ -36,10 +36,12 @@ import app.harmonious.tv.ui.components.ModeAction
 import app.harmonious.tv.ui.components.Panel
 import app.harmonious.tv.ui.components.PillAction
 import app.harmonious.tv.ui.components.SeekBar
+import app.harmonious.tv.ui.components.TextSize
 import app.harmonious.tv.ui.library.Cover
 import app.harmonious.tv.ui.library.FavoriteAction
 import app.harmonious.tv.ui.library.LibraryViewModel
 import app.harmonious.tv.ui.library.NowPlaying
+import app.harmonious.tv.ui.library.Opener
 import app.harmonious.tv.ui.library.PlayerViewModel
 import app.harmonious.tv.ui.library.time
 
@@ -50,10 +52,14 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
     val playFocus = remember { FocusRequester() }
     val lyricsFocus = remember { FocusRequester() }
     val lyrics = library.showLyrics
+    val queueFocus = remember { FocusRequester() }
     var entered by remember { mutableStateOf(false) }
     // Opening the player starts on Play. Switching the lyrics rebuilds the controls, so focus goes back to that button.
     LaunchedEffect(lyrics) {
-        (if (entered) lyricsFocus else playFocus).requestFocus()
+        // Back from the queue, focus returns to its button.
+        val fromQueue = library.refocus == Opener.QUEUE
+        if (fromQueue) library.refocus = null
+        (if (entered) lyricsFocus else if (fromQueue) queueFocus else playFocus).requestFocus()
         entered = true
     }
     LaunchedEffect(playing.id) { library.checkFavorite(playing.id) }
@@ -79,14 +85,14 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                         Cover(playing.artUrl, playing.title, 52.dp)
                         Column {
                             Text(playing.title, color = Color.White, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Line(listOf(playing.artist, playing.album).filter { it.isNotEmpty() }.joinToString(" · "), 13)
+                            Line(listOf(playing.artist, playing.album).filter { it.isNotEmpty() }.joinToString(" · "), 14)
                         }
                     }
                     Transport(playing, player, playFocus)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         FavoriteAction(playing.id, library, player)
                         ModeAction(Icons.Lyrics, "Hide lyrics", true, toggleLyrics, Modifier.focusRequester(lyricsFocus))
-                        IconAction(Icons.Queue, "Queue", library::showQueue)
+                        IconAction(Icons.Queue, "Queue", library::showQueue, Modifier.focusRequester(queueFocus))
                     }
                 }
             }
@@ -103,7 +109,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                     Text(playing.title, color = Color.White, fontSize = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Line(playing.artist, 19)
                     Line(playing.album, 16)
-                    Line("Track ${playing.track} of ${playing.trackCount}", 13)
+                    Line("Track ${playing.track} of ${playing.trackCount}", 14)
                     Column {
                         Seek(playing, player, playFocus)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -127,7 +133,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                             { library.toggleFavorite(playing.id) { player.say("Couldn't change that favorite on the server.") } },
                         )
                         PillAction(Icons.Lyrics, "Lyrics", toggleLyrics, Modifier.focusRequester(lyricsFocus))
-                        PillAction(Icons.Queue, "Queue", library::showQueue)
+                        PillAction(Icons.Queue, "Queue", library::showQueue, Modifier.focusRequester(queueFocus))
                     }
                 }
             }
@@ -181,7 +187,7 @@ private fun Seek(playing: NowPlaying, player: PlayerViewModel, playFocus: FocusR
 
 @Composable
 private fun Time(text: String) {
-    Text(text, color = Color.White, fontSize = 13.sp)
+    Text(text, color = Color.White, fontSize = TextSize.caption)
 }
 
 @Composable

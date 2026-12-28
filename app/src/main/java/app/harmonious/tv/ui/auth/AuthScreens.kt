@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import app.harmonious.tv.BuildConfig
 import app.harmonious.tv.data.Server
 import app.harmonious.tv.glass.Backdrop
 import app.harmonious.tv.glass.GlassPanel
@@ -39,6 +40,7 @@ import app.harmonious.tv.glass.backdropSource
 import app.harmonious.tv.glass.rememberBackdrop
 import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.ScreenArt
+import app.harmonious.tv.ui.components.TextSize
 
 /** A centred glass card over background art, shared by the signed-out and signed-in screens. */
 @Composable
@@ -75,7 +77,7 @@ private fun Title(text: String) = Text(text, color = Color.White, fontSize = 30.
 
 @Composable
 private fun Note(text: String, color: Color = Color.White.copy(alpha = 0.85f)) =
-    Text(text, color = color, fontSize = 15.sp)
+    Text(text, color = color, fontSize = TextSize.body)
 
 @Composable
 private fun ErrorNote(error: String?) {
@@ -109,7 +111,7 @@ fun ServerScreen(
         ErrorNote(error)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NavButton(if (busy) "Connecting…" else "Connect", { onConnect(address) })
-            NavButton("Glass test", onGlassTest)
+            if (BuildConfig.DEBUG) NavButton("Glass test", onGlassTest)
         }
     }
 }

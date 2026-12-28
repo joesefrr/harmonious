@@ -53,13 +53,17 @@ fun ItemRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     right: FocusRequester? = null,
+    left: FocusRequester? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     // Not the library's ListItem, whose padding makes rows too tall for five to fit.
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.focusProperties { if (right != null) this.right = right }.fillMaxWidth().heightIn(min = 60.dp),
+        modifier = modifier.focusProperties {
+            if (right != null) this.right = right
+            if (left != null) this.left = left
+        }.fillMaxWidth().heightIn(min = 60.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,

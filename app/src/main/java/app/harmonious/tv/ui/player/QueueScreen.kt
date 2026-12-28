@@ -30,6 +30,7 @@ import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.IconAction
 import app.harmonious.tv.ui.components.Icons
 import app.harmonious.tv.ui.components.Panel
+import app.harmonious.tv.ui.components.TextSize
 import app.harmonious.tv.ui.library.Cover
 import app.harmonious.tv.ui.library.PlayerViewModel
 
@@ -91,10 +92,10 @@ fun ColumnScope.QueueScreen(glass: Glass, player: PlayerViewModel) {
                         ),
                         scale = ListItemDefaults.scale(focusedScale = 1.02f),
                         leadingContent = { Cover(entry.artUrl, entry.title, 44.dp) },
-                        headlineContent = { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = { Text(entry.title, fontSize = TextSize.body, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             val state = if (index == current) "Now playing · " else ""
-                            Text(state + entry.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(state + entry.artist, fontSize = TextSize.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                     )
                     IconAction(Icons.Up, "Move up", { move(index, index - 1) })
