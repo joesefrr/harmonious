@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The window's background until the first frame: the icon on its own colour. -->
+<!-- The window's background until the first frame: the glass H on its own colour. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />
     <item
-        android:width="96dp"
-        android:height="96dp"
-        android:drawable="@drawable/ic_launcher"
+        android:width="192dp"
+        android:height="192dp"
+        android:drawable="@drawable/ic_launcher_foreground"
         android:gravity="center" />
 </layer-list>
