@@ -39,6 +39,8 @@ private val selectKeys = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_EN
 @Composable
 fun QueueMenu(item: LibraryItem, library: LibraryViewModel, player: PlayerViewModel) {
     val close = { library.menuFor = null }
+    val favorite = library.favorites[item.id]
+    LaunchedEffect(item.id) { library.checkFavorite(item.id) }
     val add = { queue: (List<Track>) -> Unit ->
         close()
         library.tracksOf(item) { tracks ->
@@ -81,6 +83,17 @@ fun QueueMenu(item: LibraryItem, library: LibraryViewModel, player: PlayerViewMo
             }
             Button(onClick = { add(player::addToQueue) }, modifier = Modifier.fillMaxWidth(), colors = colors) {
                 Text("Add to queue")
+            }
+            Button(
+                onClick = {
+                    if (favorite == null) return@Button
+                    close()
+                    library.toggleFavorite(item.id) { player.say("Couldn't change that favorite on the server.") }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = colors,
+            ) {
+                Text(if (favorite == true) "Remove from favorites" else "Add to favorites")
             }
         }
     }

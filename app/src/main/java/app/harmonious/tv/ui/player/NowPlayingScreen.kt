@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +26,7 @@ import app.harmonious.tv.ui.components.Icons
 import app.harmonious.tv.ui.components.Panel
 import app.harmonious.tv.ui.components.SeekBar
 import app.harmonious.tv.ui.library.Cover
+import app.harmonious.tv.ui.library.FavoriteAction
 import app.harmonious.tv.ui.library.LibraryViewModel
 import app.harmonious.tv.ui.library.NowPlaying
 import app.harmonious.tv.ui.library.PlayerViewModel
@@ -35,14 +38,21 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
     val playing = player.nowPlaying ?: return
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { playFocus.requestFocus() }
+    LaunchedEffect(playing.id) { library.checkFavorite(playing.id) }
+    val lyrics = library.showLyrics
 
     Row(
         Modifier.weight(1f).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(40.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (lyrics) 24.dp else 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(playing.artUrl, playing.title, 320.dp)
-        glass.Panel(Modifier.weight(1f), padding = 24.dp) {
+        // The words take the cover's place; its colours are still behind everything.
+        if (lyrics) {
+            LyricsPanel(glass, library, player, playing.id, Modifier.weight(1f).fillMaxHeight())
+        } else {
+            Cover(playing.artUrl, playing.title, 320.dp)
+        }
+        glass.Panel(if (lyrics) Modifier.width(460.dp) else Modifier.weight(1f), padding = 24.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(playing.title, color = Color.White, fontSize = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Line(playing.artist, 19)
@@ -51,7 +61,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                 Progress(playing, player::seekBy, player::togglePlay)
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconAction(
@@ -78,6 +88,13 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                         },
                         player::cycleRepeat,
                         on = playing.repeat != Player.REPEAT_MODE_OFF,
+                    )
+                    FavoriteAction(playing.id, library, player)
+                    IconAction(
+                        Icons.Lyrics,
+                        if (lyrics) "Hide lyrics" else "Show lyrics",
+                        { library.showLyrics = !lyrics },
+                        on = lyrics,
                     )
                     IconAction(Icons.Queue, "Queue", library::showQueue)
                 }

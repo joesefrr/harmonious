@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -30,6 +31,7 @@ fun ColumnScope.Detail(
 ) {
     val item = screen.item
     val items = screen.list.items
+    if (item.kind != Kind.ARTIST) LaunchedEffect(item.id) { library.checkFavorite(item.id) }
 
     glass.Panel(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -51,6 +53,7 @@ fun ColumnScope.Detail(
                 Button(onClick = { player.play(tracks()) }) { Text("Play") }
                 Button(onClick = { player.playNext(tracks()) }) { Text("Play next") }
                 Button(onClick = { player.addToQueue(tracks()) }) { Text("Add to queue") }
+                FavoriteAction(item.id, library, player)
             }
         }
     }

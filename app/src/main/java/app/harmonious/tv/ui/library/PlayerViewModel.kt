@@ -19,6 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class NowPlaying(
+    /** The song's ID on the server. */
+    val id: String,
     val title: String,
     val artist: String,
     val album: String,
@@ -71,6 +73,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 override fun onPlayerError(e: PlaybackException) {
                     error = "Couldn't play that track (${e.errorCodeName})."
                 }
+
+                // Trying again, or moving to another song, puts an old error away.
+                override fun onPlayerErrorChanged(e: PlaybackException?) {
+                    if (e == null) error = null
+                }
             })
             refreshQueue()
             refresh()
@@ -84,6 +91,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    /** Where the song is right now, for things that need it more often than [nowPlaying] is read. */
+    fun position(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: 0
 
     fun play(tracks: List<Track>, startAt: Int = 0) {
         error = null
@@ -210,6 +220,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val item = player.currentMediaItem
         nowPlaying = item?.let {
             NowPlaying(
+                id = it.mediaId,
                 title = it.mediaMetadata.title?.toString().orEmpty(),
                 artist = it.mediaMetadata.artist?.toString().orEmpty(),
                 album = it.mediaMetadata.albumTitle?.toString().orEmpty(),

@@ -6,14 +6,17 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.harmonious.tv.data.Featured
 import app.harmonious.tv.data.JellyfinClient
 import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
+import app.harmonious.tv.data.Lyrics
 import app.harmonious.tv.data.PagedList
 import app.harmonious.tv.data.Query
 import app.harmonious.tv.data.Session
@@ -21,6 +24,7 @@ import app.harmonious.tv.data.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val query: Query) {
@@ -32,8 +36,7 @@ enum class Tab(val label: String, val query: Query) {
 }
 
 /** A list plus where the user was in it, so that going back returns to the same row. */
-class ListState(val items: PagedList) {
-    val scroll = LazyListState()
+class ListState(val items: PagedList, val scroll: LazyListState = LazyListState()) {
     var focused by mutableIntStateOf(0)
 
     /** Set when the list should take focus, at [focused], the next time it is shown. */
@@ -107,6 +110,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     /** What the "play next / add to queue" menu is open for. */
     var menuFor by mutableStateOf<LibraryItem?>(null)
 
+    /** Which items are favorites, for those that have been asked about. */
+    val favorites = mutableStateMapOf<String, Boolean>()
+
+    /** Whether the now playing screen shows the words. */
+    var showLyrics by mutableStateOf(false)
+
     private var searchJob: Job? = null
     private var jumpJob: Job? = null
     private var songsJob: Job? = null
@@ -115,6 +124,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun open(session: Session, again: Boolean = false) {
         if (session == this.session && !again) return
         this.session = session
+        favorites.clear()
+        menuFor = null
         tabs = Tab.entries.associateWith { tabList(session, it) }
         rows = HomeRow.entries.associateWith { list(session, it.query, HOME_ROW) }
         featured = null
@@ -165,6 +176,53 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun showSettings() {
         screens.add(Screen.Settings)
     }
+
+    /** Asks the server, as favorites can be changed in other apps too. */
+    fun checkFavorite(itemId: String) {
+        val session = session ?: return
+        viewModelScope.launch {
+            try {
+                favorites[itemId] = client.isFavorite(session, itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Left as it was; changing it will say if the server can't be reached.
+            }
+        }
+    }
+
+    /** Flips a favorite that [checkFavorite] has asked about, and calls [onFailed] if that didn't work. */
+    fun toggleFavorite(itemId: String, onFailed: () -> Unit) {
+        val session = session ?: return
+        val favorite = !(favorites[itemId] ?: return)
+        favorites[itemId] = favorite
+        viewModelScope.launch {
+            try {
+                client.setFavorite(session, itemId, favorite)
+                reloadFavorites(session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                favorites[itemId] = !favorite
+                onFailed()
+            }
+        }
+    }
+
+    private suspend fun reloadFavorites(session: Session) {
+        val fresh = tabList(session, Tab.FAVORITES).items
+        // The old list stays up until the new one is here, or focus and the place in it would be lost.
+        snapshotFlow { fresh.total != null || fresh.failed }.first { it }
+        val old = tabs[Tab.FAVORITES] ?: return
+        if (fresh.failed || session != this.session) return
+        val state = ListState(fresh, old.scroll)
+        state.focused = old.focused.coerceAtMost((fresh.total!! - 1).coerceAtLeast(0))
+        state.takeFocus = tab == Tab.FAVORITES && screens.last() == Screen.Library
+        tabs = tabs + (Tab.FAVORITES to state)
+    }
+
+    /** The words of a song, or null if it has none. Throws if the server can't be asked. */
+    suspend fun lyrics(songId: String): Lyrics? = client.lyrics(checkNotNull(session), songId)
 
     private fun tabList(session: Session, tab: Tab) =
         list(session, tab.query, if (tab == Tab.FAVORITES) QUEUE_LIMIT else PAGE)

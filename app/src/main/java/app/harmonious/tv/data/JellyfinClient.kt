@@ -18,6 +18,8 @@ import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.api.client.extensions.lyricApi
+import org.jellyfin.sdk.api.client.extensions.userDataApi
 import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -236,6 +238,29 @@ class JellyfinClient(context: Context) {
             }
         }
         return Page(found, found.size)
+    }
+
+    suspend fun isFavorite(session: Session, itemId: String): Boolean = withContext(Dispatchers.IO) {
+        api(session).libraryApi.getItem(UUID.fromString(itemId)).content.userData?.isFavorite == true
+    }
+
+    suspend fun setFavorite(session: Session, itemId: String, favorite: Boolean): Unit = withContext(Dispatchers.IO) {
+        val userData = api(session).userDataApi
+        val id = UUID.fromString(itemId)
+        if (favorite) userData.markFavoriteItem(id) else userData.unmarkFavoriteItem(id)
+    }
+
+    /** The words of a song; null if the server has none. */
+    suspend fun lyrics(session: Session, songId: String): Lyrics? = withContext(Dispatchers.IO) {
+        val found = try {
+            api(session).lyricApi.getLyrics(UUID.fromString(songId)).content
+        } catch (e: InvalidStatusException) {
+            if (e.status == 404) return@withContext null
+            throw e
+        }
+        // Times are in ticks, ten thousand to a millisecond.
+        val lines = found.lyrics.map { LyricLine(it.text.trim(), it.start?.div(10_000)) }
+        if (lines.all { it.text.isEmpty() }) null else Lyrics(lines)
     }
 
     /** Where in the list of [query] the names starting with [letter] begin. */

@@ -1,0 +1,152 @@
+package app.harmonious.tv.ui.player
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import app.harmonious.tv.data.Lyrics
+import app.harmonious.tv.ui.components.Glass
+import app.harmonious.tv.ui.components.Panel
+import app.harmonious.tv.ui.library.LibraryViewModel
+import app.harmonious.tv.ui.library.PlayerViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private sealed interface Words {
+    data object Loading : Words
+    data object None : Words
+    data object Failed : Words
+    data class Found(val lyrics: Lyrics) : Words
+}
+
+/** The words of the song playing: timed ones follow it, others are scrolled with up and down. */
+@Composable
+fun LyricsPanel(glass: Glass, library: LibraryViewModel, player: PlayerViewModel, songId: String, modifier: Modifier) {
+    // Starts over for each song, so one song's words are never shown against another.
+    key(songId) {
+        val words by produceState<Words>(Words.Loading) {
+            value = try {
+                library.lyrics(songId)?.let { Words.Found(it) } ?: Words.None
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Words.Failed
+            }
+        }
+
+        glass.Panel(modifier, padding = 24.dp) {
+            when (val found = words) {
+                Words.Loading -> Note("Loading lyrics…")
+                Words.None -> Note("No lyrics for this song.")
+                Words.Failed -> Note("Couldn't load the lyrics from the server.")
+                is Words.Found ->
+                    if (found.lyrics.synced) Following(found.lyrics, player) else Plain(found.lyrics)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun Following(lyrics: Lyrics, player: PlayerViewModel) {
+    val line by produceState(lyrics.lineAt(player.position()), lyrics) {
+        while (true) {
+            value = lyrics.lineAt(player.position())
+            delay(100)
+        }
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(line) {
+        // The line being sung sits a third of the way down.
+        val above = list.layoutInfo.viewportSize.height / 3
+        list.animateScrollToItem(line.coerceAtLeast(0), -above)
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = list,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false,
+    ) {
+        itemsIndexed(lyrics.lines) { index, lyric ->
+            Text(
+                // A timed line with no words is a break in the singing.
+                lyric.text.ifEmpty { "♪" },
+                Modifier.fillMaxWidth(),
+                color = Color.White.copy(alpha = if (index == line) 1f else 0.45f),
+                fontSize = 22.sp,
+                fontWeight = if (index == line) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Plain(lyrics: Lyrics) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { focused = it.isFocused }
+            .border(2.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
+            .onKeyEvent {
+                val step = when (it.key) {
+                    Key.DirectionUp -> -1
+                    Key.DirectionDown -> 1
+                    else -> return@onKeyEvent false
+                }
+                if (it.type == KeyEventType.KeyDown) {
+                    scope.launch { scroll.animateScrollBy(step * scroll.viewportSize / 3f) }
+                }
+                true
+            }
+            .focusable()
+            .verticalScroll(scroll)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        lyrics.lines.forEach { Text(it.text, color = Color.White, fontSize = 18.sp) }
+    }
+}
