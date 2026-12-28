@@ -2,6 +2,7 @@ package app.harmonious.tv.ui.library
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -38,11 +41,14 @@ import app.harmonious.tv.data.Featured
 import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
 import app.harmonious.tv.ui.components.Glass
+import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
 import kotlinx.coroutines.launch
 
 private val SIDE = 48.dp
 private val CARD = 130.dp
+private val BANNER = 216.dp
+private val PLACEHOLDER = Color.White.copy(alpha = 0.12f)
 
 /** A banner with a song to play, above rows of covers. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -70,6 +76,8 @@ fun ColumnScope.Home(glass: Glass, library: LibraryViewModel, player: PlayerView
             )
             if (featured != null) {
                 Banner(glass, featured, library, player)
+            } else if (!library.featuredKnown) {
+                BannerPlaceholder(glass)
             }
         }
 
@@ -104,7 +112,7 @@ private fun Banner(glass: Glass, featured: Featured, library: LibraryViewModel, 
 
     val song = featured.song
     val track = song.track ?: return
-    glass.Panel(Modifier.padding(horizontal = SIDE).fillMaxWidth().height(216.dp), padding = 24.dp) {
+    glass.Panel(Modifier.padding(horizontal = SIDE).fillMaxWidth().height(BANNER), padding = 24.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(track.artUrl, song.title, 168.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -141,6 +149,40 @@ private fun Banner(glass: Glass, featured: Featured, library: LibraryViewModel, 
     }
 }
 
+/** The banner's shape while its song is fetched. */
+@Composable
+private fun BannerPlaceholder(glass: Glass) {
+    glass.Panel(Modifier.padding(horizontal = SIDE).fillMaxWidth().height(BANNER), padding = 24.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(168.dp).background(PLACEHOLDER, RoundedCornerShape(8.dp)))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(320.dp, 32.dp).background(PLACEHOLDER, CircleShape))
+                Box(Modifier.size(200.dp, 16.dp).background(PLACEHOLDER, CircleShape))
+                Box(Modifier.padding(top = 14.dp).size(96.dp, 40.dp).background(PLACEHOLDER, CircleShape))
+            }
+        }
+    }
+}
+
+/** A row of covers to come, laid out like [ItemCard] so that nothing moves when they arrive. */
+@Composable
+private fun RowPlaceholder() {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = SIDE, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        userScrollEnabled = false,
+    ) {
+        items(7) {
+            Column(Modifier.width(CARD)) {
+                Box(Modifier.size(CARD).background(PLACEHOLDER, RoundedCornerShape(12.dp)))
+                // Blank text in the names' sizes keeps the row exactly as tall.
+                Text(" ", Modifier.padding(top = 9.dp).width(96.dp).background(PLACEHOLDER), fontSize = 13.sp)
+                Text(" ", Modifier.width(64.dp).background(PLACEHOLDER), fontSize = 11.sp)
+            }
+        }
+    }
+}
+
 @Composable
 private fun CardRow(row: HomeRow, library: LibraryViewModel, player: PlayerViewModel) {
     val state = library.rows[row] ?: return
@@ -157,7 +199,7 @@ private fun CardRow(row: HomeRow, library: LibraryViewModel, player: PlayerViewM
             Text("Couldn't load this from the server.", color = Color.White)
             NavButton("Try again", items::retry)
         }
-        items.total == null -> Text("Loading…", note, color = Color.White)
+        items.total == null -> RowPlaceholder()
         shown.isEmpty() -> Text(row.empty, note, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
         else -> LazyRow(
             state = state.scroll,

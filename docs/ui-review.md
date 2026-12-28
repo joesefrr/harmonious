@@ -6,24 +6,25 @@ What to fix in the interface, in the order to fix it. Reviewed on 28 December 20
 
 - Work through the batches in order. Each one can be its own commit.
 - Every item says what is wrong, what to change, where, and when it is done. Tick it off in the table.
+- Items 9 and 12 are coded but not ticked. 9 still needs a look with a nearly white cover playing, and 12 a watched cold start.
 - **Seen** means it happened on the emulator. **Code** means it was read in the source and still needs a look on screen.
 - Paths are relative to `app/src/main/java/app/harmonious/tv/ui/`. Line numbers are from the commit above.
 
 | Done | # | Problem | Priority | Size | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | | **Batch 1** | **Focus and accidental actions** | | | |
-| [ ] | 1 | Focused buttons on the album page turn black | High | S | Seen |
-| [ ] | 2 | Going to the mini player lands on the seek bar | High | S | Seen |
-| [ ] | 3 | "You are here" and "focused" look alike | High | S | Seen |
+| [x] | 1 | Focused buttons on the album page turn black | High | S | Seen |
+| [x] | 2 | Going to the mini player lands on the seek bar | High | S | Seen |
+| [x] | 3 | "You are here" and "focused" look alike | High | S | Seen |
 | [ ] | 4 | Back doesn't return to the button you came from | Medium | M | Seen |
 | [ ] | 5 | Sign out has no confirmation | Medium | S | Code |
 | | **Batch 2** | **Browsing space** | | | |
-| [ ] | 6 | Library shows only 3 rows at a time | High | M | Seen |
+| [x] | 6 | Library shows only 3 rows at a time | High | M | Seen |
 | [ ] | 7 | No clear way back to the tabs from a long list | Medium | S | Seen |
 | [ ] | 8 | Home rows are cut off by the mini player | Medium | M | Seen |
 | | **Batch 3** | **Readability** | | | |
 | [ ] | 9 | White text on pale art is hard to read | High | S | Seen |
-| [ ] | 10 | Upcoming lyrics are too faint | High | S | Seen |
+| [x] | 10 | Upcoming lyrics are too faint | High | S | Seen |
 | [ ] | 11 | Small text is too small for a TV | Medium | S | Seen |
 | | **Batch 4** | **Loading and errors** | | | |
 | [ ] | 12 | Startup is blank, then shows prototype art | High | M | Seen |

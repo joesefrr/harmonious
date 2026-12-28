@@ -14,10 +14,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.Kind
 import app.harmonious.tv.ui.components.Glass
+import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
 
 /** An album's or playlist's tracks, or an artist's albums, under its cover. */
@@ -50,9 +50,9 @@ fun ColumnScope.Detail(
             }
             if (item.kind != Kind.ARTIST) {
                 val tracks = { items.loadedFrom(0).mapNotNull { it.track } }
-                Button(onClick = { player.play(tracks()) }) { Text("Play") }
-                Button(onClick = { player.playNext(tracks()) }) { Text("Play next") }
-                Button(onClick = { player.addToQueue(tracks()) }) { Text("Add to queue") }
+                NavButton("Play", { player.play(tracks()) })
+                NavButton("Play next", { player.playNext(tracks()) })
+                NavButton("Add to queue", { player.addToQueue(tracks()) })
                 FavoriteAction(item.id, library, player)
             }
         }

@@ -13,6 +13,15 @@ fun tintAlpha(brightness: Float): Float {
 }
 
 /**
+ * How much black to lay over the whole background so that white text straight on it stays
+ * readable: enough to bring art of this [brightness] down to where white reaches 4.5:1.
+ */
+fun shadeAlpha(brightness: Float): Float =
+    maxOf(brightness * 0.5f, 1f - READABLE / maxOf(brightness, READABLE)).coerceIn(0f, 0.6f)
+
+private const val READABLE = 0.42f
+
+/**
  * Brightness of the bright parts of an image: the 75th percentile of its pixels' luma,
  * so that a mostly dark cover with a few highlights still counts as dark.
  */

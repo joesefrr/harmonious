@@ -13,13 +13,14 @@ import app.harmonious.tv.ui.auth.AuthState
 import app.harmonious.tv.ui.auth.AuthViewModel
 import app.harmonious.tv.ui.auth.ServerScreen
 import app.harmonious.tv.ui.auth.SignInScreen
+import app.harmonious.tv.ui.components.plainBackground
 import app.harmonious.tv.ui.library.LibraryScreen
 import app.harmonious.tv.ui.library.PlayerViewModel
 
 @Composable
 fun App(auth: AuthViewModel = viewModel(), player: PlayerViewModel = viewModel()) {
     var glassTest by rememberSaveable { mutableStateOf(false) }
-    val background = remember { sampleAlbums()[3] }
+    val background = remember { plainBackground() }
 
     // Nothing keeps playing once signed out, whether by choice or because the sign-in expired.
     val signedIn = auth.state is AuthState.SignedIn

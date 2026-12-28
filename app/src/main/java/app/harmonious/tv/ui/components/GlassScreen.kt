@@ -2,6 +2,7 @@ package app.harmonious.tv.ui.components
 
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
@@ -18,6 +20,7 @@ import app.harmonious.tv.glass.GlassPanel
 import app.harmonious.tv.glass.GlassTier
 import app.harmonious.tv.glass.backdropSource
 import app.harmonious.tv.glass.rememberBackdrop
+import app.harmonious.tv.glass.shadeAlpha
 
 /** What the panels of one screen share: the background they sample and how well this device can. */
 class Glass(val backdrop: Backdrop, val tier: GlassTier)
@@ -38,6 +41,9 @@ fun GlassScreen(background: ScreenArt, content: @Composable BoxScope.(Glass) -> 
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().onSizeChanged { backdrop.size = it }.backdropSource(backdrop),
         )
+        // Headings and names sit straight on the art, so dim it when it is pale. Drawn outside the
+        // panels' source, as they have a tint of their own.
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shadeAlpha(background.brightness))))
         content(glass)
     }
 }

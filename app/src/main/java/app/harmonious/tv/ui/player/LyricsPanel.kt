@@ -25,6 +25,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -103,7 +108,7 @@ private fun Following(lyrics: Lyrics, player: PlayerViewModel) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().fadeEdges(),
         state = list,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         userScrollEnabled = false,
@@ -113,15 +118,32 @@ private fun Following(lyrics: Lyrics, player: PlayerViewModel) {
                 // A timed line with no words is a break in the singing.
                 lyric.text.ifEmpty { "♪" },
                 Modifier.fillMaxWidth(),
-                color = Color.White.copy(alpha = if (index == line) 1f else 0.45f),
-                fontSize = 24.sp,
-                lineHeight = 32.sp,
+                // People read ahead to sing along, so size and weight mark the line more than faintness does.
+                color = Color.White.copy(alpha = if (index == line) 1f else 0.8f),
+                fontSize = if (index == line) 30.sp else 22.sp,
+                lineHeight = if (index == line) 40.sp else 30.sp,
                 textAlign = TextAlign.Center,
                 fontWeight = if (index == line) FontWeight.Bold else FontWeight.Normal,
             )
         }
     }
 }
+
+/** Fades what is drawn into the top and bottom edges. */
+private fun Modifier.fadeEdges(): Modifier =
+    // Its own layer, so that only these lines are faded and not what is behind them.
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                0.14f to Color.Black,
+                0.86f to Color.Black,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 @Composable
 private fun Plain(lyrics: Lyrics) {

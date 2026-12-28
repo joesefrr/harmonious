@@ -14,9 +14,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.LibraryItem
+import app.harmonious.tv.ui.components.NavButton
 
 /** A paged list of rows that remembers which one had focus. */
 @Composable
@@ -32,7 +32,7 @@ fun PagedColumn(
     when {
         items.failed && total == null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Couldn't load this from the server.", color = Color.White)
-            Button(onClick = items::retry) { Text("Try again") }
+            NavButton("Try again", items::retry)
         }
         total == null -> Text("Loading…", color = Color.White)
         total == 0 -> Text(empty, color = Color.White)

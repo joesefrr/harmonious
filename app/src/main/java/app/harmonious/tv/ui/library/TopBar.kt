@@ -14,30 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Text
-
-/** A button that stays filled while it names where the user is, even with focus elsewhere. */
-@Composable
-fun NavButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, current: Boolean = false) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        // The default focused colour is dark, which doesn't stand out over the art. The ring tells
-        // the focused button apart from the filled one that names the screen.
-        colors = ButtonDefaults.colors(
-            containerColor = if (current) Color.White else Color.White.copy(alpha = 0.18f),
-            contentColor = if (current) Color.Black else Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
-        ),
-        border = ButtonDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), inset = 4.dp, shape = CircleShape),
-        ),
-    ) { Text(label) }
-}
+import app.harmonious.tv.ui.components.NavButton
 
 /** Home, Library, Search and Settings, at the top of the home and library screens. */
 @Composable

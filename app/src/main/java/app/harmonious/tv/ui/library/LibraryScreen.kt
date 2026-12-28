@@ -1,7 +1,6 @@
 package app.harmonious.tv.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,17 +32,18 @@ import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
 import app.harmonious.tv.data.Session
 import app.harmonious.tv.data.letters
-import app.harmonious.tv.ui.SampleAlbum
 import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.GlassScreen
+import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
+import app.harmonious.tv.ui.components.ScreenArt
 import app.harmonious.tv.ui.components.rememberArtBackground
 import app.harmonious.tv.ui.player.NowPlayingScreen
 import app.harmonious.tv.ui.player.QueueScreen
 
 @Composable
 fun LibraryScreen(
-    background: SampleAlbum,
+    background: ScreenArt,
     session: Session,
     player: PlayerViewModel,
     onSignOut: () -> Unit,
@@ -63,11 +67,6 @@ fun LibraryScreen(
     val footer = Modifier.padding(horizontal = 48.dp - side)
 
     GlassScreen(if (inPlayer) art else bannerArt) { glass ->
-        // The home screen's headings and names sit straight on the art, so dim it when it is pale.
-        if (screen == Screen.Home) {
-            val shade = (bannerArt.brightness * 0.5f).coerceIn(0f, 0.4f)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
-        }
         Column(
             // With no player under them, the home screen's rows run off the bottom edge.
             Modifier.fillMaxSize().padding(
@@ -91,7 +90,7 @@ fun LibraryScreen(
             }
             player.notice?.let { Text(it, footer, color = Color.White, fontSize = 14.sp) }
             player.error?.let { Text(it, footer, color = Color(0xFFFFB4AB), fontSize = 14.sp) }
-            if (!inPlayer) Box(footer) { glass.MiniPlayer(player, playerFocus, library::showNowPlaying) }
+            if (!inPlayer) Box(footer) { glass.MiniPlayer(player, playerFocus, compact = screen != Screen.Home, library::showNowPlaying) }
         }
         library.menuFor?.let { QueueMenu(it, library, player) }
     }
@@ -108,15 +107,21 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
     val state = library.tabs.getValue(tab)
 
     // With nothing to list, focus has to start on the top bar.
-    TopBar(library, takeFocus = state.items.total == 0)
+    // Past the first row the navigation makes way for the list. Moving back up brings it back, and
+    // going to the player leaves things as they are.
+    var inList by remember { mutableStateOf(false) }
+    val leftList = Modifier.onFocusChanged { if (it.hasFocus) inList = false }
+    if (!inList || state.focused == 0) {
+        TopBar(library, leftList, takeFocus = state.items.total == 0)
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Tab.entries.forEach { NavButton(it.label, current = it == tab, onClick = { library.select(it) }) }
+        Row(leftList, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tab.entries.forEach { NavButton(it.label, current = it == tab, onClick = { library.select(it) }) }
+        }
     }
 
-    if (tab != Tab.PLAYLISTS && tab != Tab.FAVORITES) LetterBar(state.items.total, library::jumpTo)
+    if (tab != Tab.PLAYLISTS && tab != Tab.FAVORITES) LetterBar(state.items.total, library::jumpTo, leftList)
 
-    glass.Panel(Modifier.weight(1f).fillMaxWidth()) {
+    glass.Panel(Modifier.weight(1f).fillMaxWidth().onFocusChanged { if (it.hasFocus) inList = true }) {
         val empty = if (tab == Tab.FAVORITES) {
             "No favorites yet. Mark music as a favorite in Jellyfin and it shows up here."
         } else {
@@ -138,8 +143,8 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
 
 /** Jumps the list to a letter; '#' goes back to the top. */
 @Composable
-private fun LetterBar(total: Int?, onJump: (Char) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun LetterBar(total: Int?, onJump: (Char) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         letters.forEach { letter ->
             Surface(
                 onClick = { onJump(letter) },

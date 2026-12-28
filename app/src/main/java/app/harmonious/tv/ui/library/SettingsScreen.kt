@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.Session
 import app.harmonious.tv.ui.components.Glass
+import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
 
 @Composable

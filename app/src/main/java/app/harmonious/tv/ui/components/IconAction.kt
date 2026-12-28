@@ -31,7 +31,7 @@ import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 
-/** A round button with an icon; [on] keeps it filled, for settings that are switched on. */
+/** A round button with an icon. */
 @Composable
 fun IconAction(
     icon: ImageVector,
@@ -39,14 +39,13 @@ fun IconAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
-    on: Boolean = false,
 ) {
     IconButton(
         onClick = onClick,
         modifier = modifier.size(size),
         colors = IconButtonDefaults.colors(
-            containerColor = if (on) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.18f),
-            contentColor = if (on) Color.Black else Color.White,
+            containerColor = Color.White.copy(alpha = 0.18f),
+            contentColor = Color.White,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black,
         ),

@@ -30,7 +30,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.Server
 import app.harmonious.tv.glass.Backdrop
@@ -38,11 +37,12 @@ import app.harmonious.tv.glass.GlassPanel
 import app.harmonious.tv.glass.GlassTier
 import app.harmonious.tv.glass.backdropSource
 import app.harmonious.tv.glass.rememberBackdrop
-import app.harmonious.tv.ui.SampleAlbum
+import app.harmonious.tv.ui.components.NavButton
+import app.harmonious.tv.ui.components.ScreenArt
 
 /** A centred glass card over background art, shared by the signed-out and signed-in screens. */
 @Composable
-private fun GlassCard(background: SampleAlbum, content: @Composable ColumnScope.() -> Unit) {
+private fun GlassCard(background: ScreenArt, content: @Composable ColumnScope.() -> Unit) {
     val backdrop: Backdrop = rememberBackdrop()
     val tier = remember { GlassTier.best(android.os.Build.VERSION.SDK_INT) }
     LaunchedEffect(background) {
@@ -84,7 +84,7 @@ private fun ErrorNote(error: String?) {
 
 @Composable
 fun ServerScreen(
-    background: SampleAlbum,
+    background: ScreenArt,
     busy: Boolean,
     error: String?,
     onConnect: (String) -> Unit,
@@ -108,15 +108,15 @@ fun ServerScreen(
         )
         ErrorNote(error)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { onConnect(address) }) { Text(if (busy) "Connecting…" else "Connect") }
-            Button(onClick = onGlassTest) { Text("Glass test") }
+            NavButton(if (busy) "Connecting…" else "Connect", { onConnect(address) })
+            NavButton("Glass test", onGlassTest)
         }
     }
 }
 
 @Composable
 fun SignInScreen(
-    background: SampleAlbum,
+    background: ScreenArt,
     server: Server,
     busy: Boolean,
     error: String?,
@@ -155,11 +155,11 @@ fun SignInScreen(
         )
         ErrorNote(error)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { onSignIn(userName, password) }) { Text(if (busy) "Signing in…" else "Sign in") }
+            NavButton(if (busy) "Signing in…" else "Sign in", { onSignIn(userName, password) })
             if (server.quickConnect && quickConnectCode == null) {
-                Button(onClick = onQuickConnect) { Text("New code") }
+                NavButton("New code", onQuickConnect)
             }
-            Button(onClick = onChangeServer) { Text("Change server") }
+            NavButton("Change server", onChangeServer)
         }
     }
 }

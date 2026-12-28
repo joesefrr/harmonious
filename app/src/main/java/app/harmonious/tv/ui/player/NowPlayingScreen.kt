@@ -84,7 +84,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                     }
                     Transport(playing, player, playFocus)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        FavoriteAction(playing.id, library, player, fill = false)
+                        FavoriteAction(playing.id, library, player)
                         ModeAction(Icons.Lyrics, "Hide lyrics", true, toggleLyrics, Modifier.focusRequester(lyricsFocus))
                         IconAction(Icons.Queue, "Queue", library::showQueue)
                     }

@@ -40,10 +40,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.glass.GlassPanel
 import app.harmonious.tv.glass.GlassTier
 import app.harmonious.tv.glass.backdropSource
@@ -115,12 +115,8 @@ fun PrototypeScreen() {
                     Text(albums[selected].title, color = Color.White, fontSize = 32.sp)
                     Text(albums[selected].artist, color = Color.White.copy(alpha = 0.9f), fontSize = 18.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { tier = supported[(supported.indexOf(tier) + 1) % supported.size] }) {
-                            Text("Glass: ${tier.label}")
-                        }
-                        Button(onClick = { motion = !motion }) {
-                            Text(if (motion) "Motion: on" else "Motion: off")
-                        }
+                        NavButton("Glass: ${tier.label}", { tier = supported[(supported.indexOf(tier) + 1) % supported.size] })
+                        NavButton(if (motion) "Motion: on" else "Motion: off", { motion = !motion })
                     }
                 }
             }
