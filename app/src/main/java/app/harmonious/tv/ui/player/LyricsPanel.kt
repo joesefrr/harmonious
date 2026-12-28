@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -113,7 +114,9 @@ private fun Following(lyrics: Lyrics, player: PlayerViewModel) {
                 lyric.text.ifEmpty { "♪" },
                 Modifier.fillMaxWidth(),
                 color = Color.White.copy(alpha = if (index == line) 1f else 0.45f),
-                fontSize = 22.sp,
+                fontSize = 24.sp,
+                lineHeight = 32.sp,
+                textAlign = TextAlign.Center,
                 fontWeight = if (index == line) FontWeight.Bold else FontWeight.Normal,
             )
         }
@@ -147,6 +150,8 @@ private fun Plain(lyrics: Lyrics) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        lyrics.lines.forEach { Text(it.text, color = Color.White, fontSize = 18.sp) }
+        lyrics.lines.forEach {
+            Text(it.text, Modifier.fillMaxWidth(), color = Color.White, fontSize = 20.sp, textAlign = TextAlign.Center)
+        }
     }
 }
