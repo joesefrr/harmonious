@@ -1,0 +1,15 @@
+services:
+  harmonious:
+    build: .
+    ports: ["${HARMONIOUS_PORT:-8080}:8080"]
+    volumes: ["harmonious:/data"]
+    environment:
+      # Set these in a file named .env beside this one; see .env.example.
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
+      HARMONIOUS_SECRET: ${HARMONIOUS_SECRET:-}
+      HARMONIOUS_TRUSTED_PROXIES: ${HARMONIOUS_TRUSTED_PROXIES:-}
+    # Lets JELLYFIN_URL use host.docker.internal for a Jellyfin on this same machine, on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+volumes:
+  harmonious:

@@ -5,3 +5,10 @@ local.properties
 *.iml
 *.keystore
 *.jks
+
+# Web version
+web/server/target/
+web/ui/node_modules/
+web/ui/dist/
+web/data/
+web/.env

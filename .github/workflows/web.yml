@@ -1,0 +1,58 @@
+name: Web
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ['web/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/ui/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/server
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  image:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image and wait until it is healthy
+        run: docker compose up --build --detach --wait --wait-timeout 60
+      - name: Check that it serves the page
+        run: curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="app">'
+      - name: Check that it can keep sign-ins
+        run: curl --fail --silent --show-error http://localhost:8080/api/status | grep -q '"account":null'
+      - if: failure()
+        run: docker compose logs

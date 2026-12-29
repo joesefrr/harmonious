@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Harmonious web: draft</title>
+<style>
+  :root {
+    --text: 1; --cover: 200px; --round: 1; --frost: 6px; --accent: #fff;
+    --side: clamp(16px, 4vw, 64px);
+    --spring: cubic-bezier(.3, 1.35, .45, 1); --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html { font-size: calc(16px * var(--text)); background: #08070d; color-scheme: dark; }
+  body { color: #fff; font-family: "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif; min-height: 100vh; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+  h1, h2, .brand { font-family: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; cursor: pointer; }
+  svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex: none; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .soft { color: rgba(255,255,255,.78); }
+
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+
+  /* ---- The glass ----
+     A clear pane: it bends what is behind it near its edges, dims it enough for white text, catches
+     light on its rim, and shines where the pointer is. */
+  .glass { position: relative; isolation: isolate; border-radius: calc(28px * var(--round));
+    -webkit-backdrop-filter: blur(calc(var(--frost) + 8px)) saturate(1.6) brightness(.58); backdrop-filter: blur(calc(var(--frost) + 8px)) saturate(1.6) brightness(.58);
+    background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(255,255,255,.03) 45%, rgba(255,255,255,.07)), rgba(12,10,22,.2);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.35), inset 0 -10px 24px rgba(255,255,255,.05), 0 24px 60px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.2); }
+  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none; z-index: 2;
+    background: linear-gradient(145deg, rgba(255,255,255,.85), rgba(255,255,255,.18) 28%, rgba(255,255,255,.06) 55%, rgba(255,255,255,.55));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .4s;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,.2), transparent 70%); }
+  .glass:hover::after { opacity: 1; }
+  /* Panels full of words are denser, so that what they cover can't be read through them. */
+  .dense { -webkit-backdrop-filter: blur(24px) saturate(1.6) brightness(.42); backdrop-filter: blur(24px) saturate(1.6) brightness(.42); }
+  .capsule { border-radius: 99px; }
+  .solid .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.02)), rgba(28,25,38,.96); }
+
+  /* ---- Controls ---- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 24px; border-radius: 99px; font-weight: 600; white-space: nowrap; transition: transform .35s var(--spring), background .2s; }
+  .btn:active { transform: scale(.95); }
+  .btn.main { background: #fff; color: #0b0912; } .btn.main:hover { transform: scale(1.035); } .btn.main:active { transform: scale(.96); }
+  .btn.clear { background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .btn.clear:hover { background: rgba(255,255,255,.26); }
+  .btn:disabled { opacity: .6; }
+  .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background .2s, transform .35s var(--spring); }
+  .icon:hover { background: rgba(255,255,255,.16); } .icon:active { transform: scale(.9); }
+
+  /* Tabs with a drop of glass that slides to the chosen one */
+  .tabs { display: flex; position: relative; padding: 5px; }
+  .tabs .drop { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: 99px; background: rgba(255,255,255,.22); box-shadow: inset 0 1px 1px rgba(255,255,255,.5), inset 0 0 0 1px rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.2); transition: transform .55s var(--spring), width .45s var(--spring); }
+  .tabs button { position: relative; min-height: 40px; padding: 0 20px; border-radius: 99px; font-weight: 600; font-size: .95rem; color: rgba(255,255,255,.82); transition: color .2s; flex: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .tabs button:hover, .tabs button[aria-pressed=true], .tabs button[aria-current] { color: #fff; }
+
+  /* ---- Sign-in ---- */
+  #signin { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 30px; padding: 32px 16px 88px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 650; letter-spacing: -.015em; font-size: 1.25rem; }
+  .brand svg { width: 34px; height: 34px; }
+  #signin .brand { font-size: 2.1rem; gap: 14px; } #signin .brand svg { width: 56px; height: 56px; }
+  #card { width: min(430px, 100%); padding: 30px; border-radius: calc(38px * var(--round)); }
+  #card form, #card .pane { display: grid; gap: 18px; }
+  #card h1 { font-size: 1.7rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.15; }
+  #card p { line-height: 1.45; }
+  #card .tabs { border-radius: 99px; background: rgba(0,0,0,.25); }
+  .entering { animation: enter .6s var(--ease); }
+  @keyframes enter { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+  label { display: grid; gap: 8px; font-size: .9rem; font-weight: 600; }
+  .field { width: 100%; height: 52px; padding: 0 18px; border: 0; border-radius: calc(18px * var(--round)); background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 2px 8px rgba(0,0,0,.25); font-size: 1rem; font-weight: 400; transition: box-shadow .2s; }
+  .field::placeholder { color: rgba(255,255,255,.6); }
+  .field:focus { outline: 0; box-shadow: inset 0 0 0 2px #fff; }
+  #card .btn { width: 100%; }
+  .code { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+  .code span { display: grid; place-items: center; height: 62px; font-size: 1.75rem; font-weight: 600; border-radius: calc(16px * var(--round)); background: rgba(255,255,255,.13); box-shadow: inset 0 1px 1px rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.1); }
+  .code span:nth-child(3) { margin-right: 5px; } .code span:nth-child(4) { margin-left: 5px; }
+  .waiting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .92rem; }
+  .link { font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255,255,255,.4); text-underline-offset: 4px; min-height: 32px; } .link:hover { text-decoration-color: #fff; }
+  .server { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .9rem; }
+  .error { color: #ffc1ba; font-size: .93rem; } .warn { color: #ffe39a; font-size: .87rem; }
+
+  /* ---- Home ---- */
+  #top { position: fixed; z-index: 10; top: 18px; left: var(--side); right: var(--side); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; pointer-events: none; }
+  #top > * { pointer-events: auto; }
+  #top .brand { justify-self: start; text-shadow: 0 1px 10px rgba(0,0,0,.5); transition: opacity .3s, transform .3s; }
+  .scrolled #top .brand { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+  #top .mine { justify-self: end; display: flex; padding: 3px; }
+  .avatar { font-weight: 700; } .avatar b { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(140deg, #8f6bff, #ff5d94); }
+
+  /* The chosen song's cover fills the top of the page and melts into the background. */
+  #hero { position: relative; min-height: min(74vh, 680px); display: flex; align-items: flex-end; padding: 120px var(--side) 44px; }
+  #hero .art { position: absolute; z-index: -1; inset: 0; overflow: hidden; -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
+  #hero .art img { position: absolute; right: 0; top: 0; width: 76%; height: 100%; object-fit: cover; -webkit-mask: linear-gradient(90deg, transparent, #000 55%); mask: linear-gradient(90deg, transparent, #000 55%); animation: arrive 1.1s var(--ease); }
+  @keyframes arrive { from { opacity: 0; transform: scale(1.06); } }
+  #hero .words { flex: 1; min-width: 0; }
+  #hero h1 { font-size: clamp(2.7rem, 7.2vw, 6.2rem); font-weight: 700; letter-spacing: -.03em; line-height: .96; margin: 10px 0 16px; text-wrap: balance; text-shadow: 0 2px 40px rgba(0,0,0,.25); }
+  #hero .soft { font-size: 1.1rem; color: rgba(255,255,255,.88); text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+  #hero .go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  #hero .go .glass { min-height: 52px; } #hero .btn.main { min-height: 52px; padding: 0 30px; }
+  #picks { display: flex; gap: 8px; padding: 9px; border-radius: calc(26px * var(--round)); flex: none; }
+  #picks button { width: 58px; height: 58px; border-radius: calc(18px * var(--round)); overflow: hidden; transition: transform .4s var(--spring), box-shadow .2s; opacity: .8; }
+  #picks button:hover { transform: translateY(-4px); opacity: 1; } #picks button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2.5px #fff; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  #rows { padding-bottom: 150px; display: grid; gap: 44px; grid-template-columns: minmax(0, 1fr); }
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--side); margin-bottom: 14px; min-height: 44px; }
+  .head h2 { font-size: 1.6rem; font-weight: 650; letter-spacing: -.015em; }
+  .head div { display: flex; }
+  .strip { display: flex; gap: 20px; overflow-x: auto; padding: 6px var(--side) 10px; scroll-padding: 0 var(--side); scroll-snap-type: x proximity; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+
+  .item { position: relative; }
+  .pic { position: relative; overflow: hidden; border-radius: calc(24px * var(--round)); box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+  .pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 1px rgba(255,255,255,.35); }
+  .pic img { transition: transform .8s var(--ease); } .item:hover .pic img { transform: scale(1.05); }
+  .open { position: absolute; inset: 0; z-index: 1; border-radius: calc(24px * var(--round)); }
+  .more { position: absolute; z-index: 2; background: rgba(10,8,18,.62); opacity: 0; transition: opacity .2s; }
+  .more:hover { background: rgba(10,8,18,.85); }
+  .item:hover .more, .item:focus-within .more { opacity: 1; }
+  @media (hover: none) { .more { opacity: 1; } }
+  .name { font-weight: 600; } .by { font-size: .9rem; }
+
+  .album { width: var(--cover); flex: none; scroll-snap-align: start; }
+  .album .pic { aspect-ratio: 1; margin-bottom: 12px; } .album .more { top: 8px; right: 8px; }
+  .play { position: absolute; z-index: 2; right: 10px; bottom: 10px; width: 48px; height: 48px; background: #fff; color: #0b0912; opacity: 0; transform: translateY(8px) scale(.9); transition: opacity .2s, transform .4s var(--spring); }
+  .play:hover { background: #fff; transform: scale(1.08) !important; }
+  .item:hover .play, .item:focus-within .play { opacity: 1; transform: none; }
+
+  /* Tall pictures with their names on them */
+  .poster { width: calc(var(--cover) * 1.35); flex: none; scroll-snap-align: start; }
+  .poster .pic { aspect-ratio: 4 / 5; }
+  .poster .text { position: absolute; inset: auto 0 0; padding: 70px 18px 18px; background: linear-gradient(transparent, rgba(8,6,16,.82)); }
+  .poster .name { font-size: 1.25rem; letter-spacing: -.02em; } .poster .more { top: 10px; right: 10px; } .poster .play { bottom: 16px; right: 14px; }
+
+  /* Songs, three to a column */
+  .songs { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); grid-auto-columns: minmax(300px, calc((100% - 28px) / 3)); gap: 12px 14px; }
+  .song { display: flex; align-items: center; gap: 14px; padding: 9px; border-radius: calc(22px * var(--round)); background: rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.06); transition: background .2s; scroll-snap-align: start; }
+  .song:hover { background: rgba(255,255,255,.17); }
+  .song .pic { width: 60px; height: 60px; border-radius: calc(15px * var(--round)); box-shadow: none; flex: none; }
+  .song .text { flex: 1; min-width: 0; } .song .more { position: static; opacity: 1; background: none; position: relative; } .song .more:hover { background: rgba(255,255,255,.16); }
+  .now .name { color: var(--accent); }
+  .now .pic::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(8,6,16,.5); }
+  .bars { position: absolute; z-index: 2; inset: 0; display: none; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+  .bars i { width: 4px; height: 22px; border-radius: 4px; background: var(--accent); animation: beat .9s infinite ease-in-out alternate; }
+  .bars i:nth-child(2) { animation-duration: .65s; } .bars i:nth-child(3) { animation-duration: 1.1s; }
+  .now .bars { display: flex; } .now .lead > .soft { visibility: hidden; } .paused .bars i { animation-play-state: paused; }
+  @keyframes beat { from { transform: scaleY(.3); } }
+
+  /* ---- Player ---- */
+  #player { position: fixed; z-index: 10; left: 50%; bottom: 20px; width: min(900px, calc(100vw - var(--side) * 2)); translate: -50% 0; height: 76px; padding: 0 14px 0 10px; display: flex; align-items: center; gap: 16px; animation: rise .7s var(--spring); }
+  @keyframes rise { from { transform: translateY(120px); } }
+  #player .disc { width: 56px; height: 56px; border-radius: 50%; overflow: hidden; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.3); }
+  #player .disc img { animation: turn 16s linear infinite; } .paused #player .disc img { animation-play-state: paused; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  #player .info { flex: 1 1 170px; min-width: 0; }
+  #player .controls { display: flex; align-items: center; gap: 2px; }
+  #toggle { width: 52px; height: 52px; background: #fff; color: #0b0912; }
+  #player .time { flex: 1.5 1 220px; display: flex; align-items: center; gap: 12px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: none; cursor: pointer; --at: 0%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent) var(--at), rgba(255,255,255,.28) var(--at)); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent) var(--at), rgba(255,255,255,.28) var(--at)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 16px; margin-top: -5px; border-radius: 16px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); transition: transform .3s var(--spring); }
+  input[type=range]::-moz-range-thumb { width: 22px; height: 16px; border: 0; border-radius: 16px; background: #fff; }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); }
+
+  /* ---- Customize and menus ---- */
+  #custom { position: fixed; z-index: 20; top: 80px; right: var(--side); width: min(350px, calc(100vw - 24px)); max-height: calc(100vh - 190px); display: flex; flex-direction: column; border-radius: calc(32px * var(--round)); transform-origin: 85% 0; }
+  .opening { animation: pop .45s var(--spring); }
+  @keyframes pop { from { opacity: 0; transform: scale(.86); } }
+  #custom header { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 22px; } #custom h2 { font-size: 1.3rem; font-weight: 650; letter-spacing: -.02em; }
+  #options { overflow-y: auto; padding: 8px 22px 22px; display: grid; gap: 20px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+  .set > div:first-child { display: flex; justify-content: space-between; font-size: .92rem; font-weight: 600; margin-bottom: 8px; }
+  .ends { display: flex; justify-content: space-between; font-size: .84rem; }
+  .set .tabs { border-radius: 99px; background: rgba(0,0,0,.25); padding: 4px; } .set .tabs .drop { top: 4px; bottom: 4px; } .set .tabs button { min-height: 34px; padding: 0 8px; font-size: .88rem; }
+  .dots { display: flex; gap: 11px; flex-wrap: wrap; } .dots button { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 1px 2px rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,255,255,.25); transition: transform .3s var(--spring); }
+  .dots button:hover { transform: scale(1.12); } .dots button[aria-pressed=true] { outline: 2.5px solid #fff; outline-offset: 3px; }
+  .order { list-style: none; display: grid; gap: 6px; } .order li { display: flex; align-items: center; padding-left: 14px; border-radius: 16px; background: rgba(255,255,255,.1); font-size: .92rem; cursor: grab; }
+  .order li.over { background: rgba(255,255,255,.3); } .order span { flex: 1; } .order .off span { opacity: .62; } .order .icon { width: 38px; height: 40px; } .order .icon:disabled { opacity: .25; }
+  .switch { width: 42px; height: 26px; margin: 0 10px 0 6px; border-radius: 26px; background: rgba(255,255,255,.2); padding: 3px; flex: none; transition: background .25s; } .switch::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .4s var(--spring); }
+  .switch[aria-checked=true] { background: rgba(255,255,255,.62); } .switch[aria-checked=true]::before { transform: translateX(16px); }
+  #menu { position: fixed; z-index: 30; min-width: 220px; padding: 8px; border-radius: calc(24px * var(--round)); }
+  #menu button { display: block; width: 100%; min-height: 42px; padding: 0 16px; text-align: left; border-radius: calc(17px * var(--round)); font-weight: 500; } #menu button:hover, #menu button:focus-visible { background: rgba(255,255,255,.2); outline: 0; }
+  #say { position: fixed; z-index: 40; left: 50%; bottom: 112px; translate: -50% 0; padding: 12px 22px; border-radius: 99px; background: #fff; color: #0b0912; font-weight: 600; font-size: .93rem; max-width: calc(100vw - 32px); text-align: center; animation: pop .4s var(--spring); }
+
+  /* ---- Pages: library, album, artist, playlist, search ---- */
+  .page { padding: 112px var(--side) 170px; min-height: 100vh; }
+  .page h1 { font-size: clamp(2.2rem, 4.6vw, 3.6rem); font-weight: 700; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
+  .page h2 { font-size: 1.4rem; font-weight: 650; letter-spacing: -.015em; margin: 34px 0 10px; }
+  .page > .strip { margin: 0 calc(var(--side) * -1); }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .tools { display: flex; gap: 8px; align-items: center; }
+  .tools .btn { min-height: 44px; padding: 0 18px; font-size: .93rem; }
+  .tools .icon[aria-pressed=true] { background: rgba(255,255,255,.22); }
+  #kinds { width: fit-content; max-width: 100%; margin: 22px 0 16px; overflow-x: auto; scrollbar-width: none; } #kinds::-webkit-scrollbar { display: none; }
+  .lettered .lines, .lettered .grid { padding-right: 22px; }
+
+  .lines { display: grid; gap: 2px; grid-template-columns: minmax(0, 1fr); }
+  .line { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 10px; border-radius: calc(18px * var(--round)); transition: background .15s; scroll-margin-top: 90px; }
+  .line:hover, .line:focus-within { background: rgba(255,255,255,.12); } .line.chosen { background: rgba(255,255,255,.22); }
+  .line .lead { position: relative; width: 48px; height: 48px; flex: none; display: grid; place-items: center; }
+  .line .pic { width: 48px; height: 48px; border-radius: calc(12px * var(--round)); box-shadow: none; } .round .pic, .pic.round { border-radius: 50%; }
+  .line .text { flex: 2 1 0; min-width: 0; } .line .from { flex: 1 1 0; min-width: 0; } .line .long { width: 48px; text-align: right; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .line .icon, .line .link { position: relative; z-index: 2; } .line .more { background: none; opacity: 1; position: relative; } .line .more:hover { background: rgba(255,255,255,.16); }
+  .line .heart { opacity: 0; } .line .heart[aria-pressed=true], .line:hover .heart, .line:focus-within .heart { opacity: 1; }
+  .line .tick { position: absolute; inset: 2px; opacity: 0; background: rgba(10,8,18,.72); } .line:hover .tick, .line .tick:focus-visible, .choosing .line .tick { opacity: 1; }
+  .tick::before { content: ""; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px #fff; } .chosen .tick::before { background: #fff; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px #17131f; }
+  @media (hover: none) { .line .tick { display: none; } .choosing .line .tick { display: grid; } }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cover), 1fr)); gap: 26px 20px; }
+  .grid .album { width: auto; scroll-margin-top: 90px; } .grid .round { text-align: center; }
+
+  #rail { position: fixed; z-index: 5; right: calc(var(--side) / 2 - 14px); top: 50%; translate: 0 -50%; height: min(62vh, 560px); display: flex; flex-direction: column; }
+  #rail button { flex: 1; width: 28px; font-size: .74rem; font-weight: 600; border-radius: 8px; min-height: 0; } #rail button:hover { background: rgba(255,255,255,.25); } #rail button:disabled { opacity: .35; cursor: default; background: none; }
+
+  .lede { display: flex; align-items: flex-end; gap: 36px; margin-bottom: 30px; }
+  .lede > .pic { width: clamp(180px, 24vw, 300px); aspect-ratio: 1; flex: none; }
+  .lede .words { min-width: 0; display: grid; gap: 12px; justify-items: start; } .lede .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+
+  #find { display: flex; align-items: center; gap: 12px; width: min(680px, 100%); height: 62px; padding: 0 12px 0 22px; margin: 0 auto 12px; }
+  #find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: 0; font-size: 1.15rem; } #find input::placeholder { color: rgba(255,255,255,.7); } #find:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+  #find input::-webkit-search-cancel-button { display: none; }
+  .genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .genres button { height: 104px; padding: 16px 18px; text-align: left; display: flex; align-items: flex-end; font-size: 1.15rem; font-weight: 650; border-radius: calc(24px * var(--round)); box-shadow: inset 0 1px 1px rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.12); transition: transform .35s var(--spring); } .genres button:hover { transform: scale(1.02); }
+  .nothing { text-align: center; padding: 60px 0; }
+
+  /* What to do with the selected songs; it takes the player's place at the bottom. */
+  #chosen { position: fixed; z-index: 11; left: 50%; bottom: 108px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 20px; white-space: nowrap; animation: pop .35s var(--spring); }
+  #chosen .btn { min-height: 40px; padding: 0 14px; font-size: .92rem; } #chosen .btn:hover { background: rgba(255,255,255,.18); }
+
+  /* ---- Settings ---- */
+  .prefs { display: grid; grid-template-columns: 200px minmax(0, 780px); gap: 48px; margin-top: 30px; align-items: start; }
+  .parts { position: sticky; top: 100px; display: grid; gap: 2px; } .parts button { min-height: 44px; padding: 0 16px; border-radius: calc(16px * var(--round)); text-align: left; font-weight: 600; color: rgba(255,255,255,.85); white-space: nowrap; } .parts button:hover { background: rgba(255,255,255,.12); } .parts button[aria-current] { background: rgba(255,255,255,.2); color: #fff; }
+  .prefs h2 { margin: 0 0 6px; } .prefs h2 ~ h2 { margin-top: 34px; } .prefs h2 + p { margin-bottom: 14px; line-height: 1.45; }
+  .box { border-radius: calc(28px * var(--round)); background: rgba(10,8,18,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.08); padding: 6px 22px; }
+  .box .set { display: grid; grid-template-columns: minmax(0, 1fr) 350px; column-gap: 28px; align-items: center; padding: 16px 0; min-height: 72px; } .box .set + .set { border-top: 1px solid rgba(255,255,255,.12); }
+  .box .set > div:first-child { display: block; margin: 0; font-size: 1rem; grid-row: span 2; } .box .set > :not(:first-child) { grid-column: 2; } .box .set > .switch, .box .set > .btn { justify-self: end; margin-right: 0; }
+  .set small { display: none; } .box .set small { display: block; font-size: .88rem; font-weight: 400; line-height: 1.4; color: rgba(255,255,255,.8); margin-top: 4px; } .set output { font-weight: 400; } .box .set output { margin-left: 8px; color: rgba(255,255,255,.8); }
+  .box .set.wide { grid-template-columns: minmax(0, 1fr); } .box .set.wide > * { grid-column: 1 !important; grid-row: auto; } .box .set.wide > div:first-child { margin-bottom: 12px; }
+  .box .btn { min-height: 42px; padding: 0 18px; font-size: .93rem; } .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .actions .field { flex: 1 1 180px; width: auto; height: 42px; border-radius: 99px; }
+  .dots .any { position: relative; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: conic-gradient(#ff5d5d, #ffd45d, #5dff8f, #5dd0ff, #a05dff, #ff5d5d); display: grid; place-items: center; cursor: pointer; } .dots .any:focus-within, .dots .any.on { outline: 2.5px solid #fff; outline-offset: 3px; } .dots .any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .dots .shot { display: grid; place-items: center; background-size: cover !important; } .dots .shot svg { width: 18px; height: 18px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 14px; margin-bottom: 16px; } .themes > div { position: relative; } .themes .look { width: 100%; text-align: left; font-weight: 600; font-size: .93rem; }
+  .themes i { display: block; position: relative; height: 88px; margin-bottom: 8px; border-radius: 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .themes [aria-pressed=true] i { box-shadow: 0 0 0 3px #fff; }
+  .themes i::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 12px; height: 26px; border-radius: var(--r); background: rgba(255,255,255,.2); box-shadow: inset 0 1px 1px rgba(255,255,255,.6); } .themes i::after { content: ""; position: absolute; left: 22px; bottom: 22px; width: 46%; height: 6px; border-radius: 6px; background: var(--a); }
+  .themes .icon { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; background: rgba(10,8,18,.62); }
+  .who { display: flex; align-items: center; gap: 18px; padding: 16px 0; } .who b { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: linear-gradient(140deg, #8f6bff, #ff5d94); flex: none; } .who > div { flex: 1; min-width: 0; }
+  #vizPreview { display: block; width: 100%; height: 190px; border-radius: calc(20px * var(--round)); background: rgba(8,6,16,.4); margin: 16px 0; }
+  .keyset { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; } .keyset > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .keyset button { min-width: 58px; height: 38px; padding: 0 14px; border-radius: 12px; font-weight: 600; background: rgba(255,255,255,.16); box-shadow: inset 0 1px 1px rgba(255,255,255,.4), 0 2px 0 rgba(0,0,0,.3); } .keyset button:hover { background: rgba(255,255,255,.26); } .keyset .waits { background: #fff; color: #0b0912; } .off .keyset { opacity: .55; }
+  #backdrop { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center; filter: brightness(.36); }
+  .compact .line { padding-top: 3px; padding-bottom: 3px; } .compact .line .lead, .compact .line .pic { width: 38px; height: 38px; } .compact #rows { gap: 26px; } .compact .strip { gap: 12px; } .compact .song { padding: 5px; } .compact .song .pic { width: 46px; height: 46px; } .compact .grid { gap: 16px 12px; }
+  .plain #rows { padding-top: 104px; }
+
+  /* ---- Full player ---- */
+  body.full { overflow: hidden; } .full #home { visibility: hidden; } .full #player, .full #chosen, .full #draft { display: none; }
+  #full { position: fixed; inset: 0; z-index: 15; background: rgba(8,6,16,.38); display: flex; flex-direction: column; gap: 18px; padding: 18px var(--side) 22px; }
+  #full.opening { animation: up .55s var(--ease); } @keyframes up { from { opacity: 0; transform: translateY(50px); } }
+  #viz { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  #full > header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } #full > header > :last-child { justify-self: end; display: flex; padding: 3px; } #full > header > :first-child { justify-self: start; padding: 3px; }
+  #parts { display: flex; gap: 4px; padding: 5px; } #parts button { min-height: 40px; padding: 0 18px; border-radius: 99px; font-weight: 600; font-size: .95rem; color: rgba(255,255,255,.85); transition: background .2s; }
+  #parts button:hover { background: rgba(255,255,255,.12); } #parts button[aria-pressed=true] { background: rgba(255,255,255,.24); color: #fff; box-shadow: inset 0 1px 1px rgba(255,255,255,.45); }
+  #stage { flex: 1; min-height: 0; display: flex; gap: 44px; align-items: stretch; justify-content: center; }
+  #sleeve { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 22px; text-align: center; }
+  #sleeve .pic { width: min(100%, 50vh, 520px); aspect-ratio: 1; flex: 0 1 auto; min-height: 0; transition: border-radius .5s var(--ease), scale .5s var(--ease); } .ring #sleeve .pic { border-radius: 50%; scale: .74; }
+  #sleeve .what { max-width: 100%; } #sleeve h1 { font-size: clamp(1.7rem, 2.8vw, 2.7rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.08; margin-bottom: 8px; text-wrap: balance; }
+  #words { flex: 1.15 1 0; min-width: 0; overflow-y: auto; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); } #words::-webkit-scrollbar { display: none; }
+  #words button { display: block; width: 100%; padding: 9px 12px; border-radius: 16px; text-align: left; font-size: 1.45rem; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: rgba(255,255,255,.62); transform-origin: 0 50%; transition: color .3s, transform .45s var(--ease); }
+  #words button:hover { color: #fff; } #words button[aria-current] { color: var(--accent); transform: scale(1.1); } #words .space { height: 42%; } #words button { max-width: 90%; }
+  .sing #words button { text-align: center; margin: 0 auto; transform-origin: 50% 50%; }
+  #words .nothing { display: grid; place-content: center; height: 100%; padding: 0; }
+  #line { flex: 0 1 390px; min-width: 0; display: flex; flex-direction: column; border-radius: calc(32px * var(--round)); }
+  #line header { display: flex; align-items: center; padding: 12px 10px 6px 22px; } #line h2 { flex: 1; font-size: 1.15rem; font-weight: 650; }
+  #queue { list-style: none; overflow-y: auto; flex: 1; padding: 0 8px 12px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+  #queue li { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 4px 6px 8px; border-radius: calc(18px * var(--round)); } #queue li:hover, #queue li:focus-within { background: rgba(255,255,255,.12); } #queue li.now { background: rgba(255,255,255,.17); } #queue li.gone { opacity: .72; } #queue li.lift { background: rgba(255,255,255,.32); }
+  #queue .pic { width: 44px; height: 44px; border-radius: calc(11px * var(--round)); box-shadow: none; flex: none; } #queue .text { flex: 1; min-width: 0; } #queue .icon { position: relative; z-index: 2; width: 38px; } #queue .bars i { height: 16px; }
+  .grip { cursor: grab; touch-action: none; }
+  #deck { border-radius: calc(34px * var(--round)); padding: 14px 22px 12px; display: grid; gap: 4px; }
+  #deck .time { display: flex; align-items: center; gap: 14px; font-size: .88rem; font-variant-numeric: tabular-nums; }
+  #deck .keys { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; } #deck .keys > div { display: flex; align-items: center; gap: 6px; min-width: 0; } #deck .keys > :last-child { justify-content: flex-end; }
+  #deck .mini { min-width: 0; margin-right: 8px; } #bigToggle { width: 60px; height: 60px; background: #fff; color: #0b0912; margin: 0 6px; } #deck .mode[aria-pressed=false] { opacity: .72; } #deck .mode[aria-pressed=true] { background: rgba(255,255,255,.24); }
+  #volume { width: 110px; } .one { position: relative; } .one::after { content: "1"; position: absolute; font-size: .62rem; font-weight: 800; }
+  #toPlayer { flex: 1 1 226px; min-width: 0; display: flex; align-items: center; gap: 16px; text-align: left; border-radius: 99px; } #toPlayer span { display: block; }
+
+  /* Not part of the app */
+  #draft { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; font-size: 13px; color: rgba(255,255,255,.75); padding: 12px; }
+  #draft button { padding: 6px 11px; border-radius: 9px; border: 1px dashed rgba(255,255,255,.35); } #draft button[aria-pressed=true] { border-style: solid; border-color: #fff; color: #fff; }
+  .out #draft { position: absolute; bottom: 8px; left: 0; right: 0; } .in #draft { padding-bottom: 130px; margin-top: -110px; }
+
+  @media (max-width: 980px) { #player .time { display: none; } #player { width: min(560px, calc(100vw - 24px)); } }
+  @media (max-width: 760px) {
+    :root { --side: 18px; }
+    /* Tabs move to the thumb; the player sits on top of them. */
+    #top { top: 12px; grid-template-columns: 1fr auto; } #nav { position: fixed !important; left: 12px; right: 12px; bottom: 12px; }
+    #nav button { min-height: 46px; } #player { bottom: 80px; height: 66px; width: calc(100vw - 24px); } #player .disc { width: 48px; height: 48px; } #player .far { display: none; } #toggle { width: 46px; height: 46px; }
+    #hero { min-height: 0; flex-direction: column; align-items: stretch; gap: 24px; padding: 74vw var(--side) 34px; }
+    #hero .art { height: 108vw; -webkit-mask: linear-gradient(#000 50%, transparent); mask: linear-gradient(#000 50%, transparent); } #hero .art img { width: 100%; -webkit-mask: none; mask: none; }
+    #hero h1 { font-size: clamp(2.6rem, 13.5vw, 4rem); } #hero .go { margin-top: 20px; } #picks { justify-content: space-between; } #picks button { flex: 1; width: auto; height: auto; aspect-ratio: 1; }
+    .head div { display: none; } .strip { gap: 14px; } .songs { grid-auto-columns: 84%; } .head h2 { font-size: 1.4rem; } #rows { gap: 32px; padding-bottom: 230px; } .in #draft { margin-top: -200px; padding-bottom: 180px; }
+    #custom { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 56vh; z-index: 25; transform-origin: 50% 100%; } #say { bottom: 160px; }
+    .page { padding: 84px var(--side) 240px; } .page .from { display: none; } .line { gap: 12px; padding: 7px 0; } .line .heart { display: none; } .line .long { display: none; }
+    #rail { right: 1px; top: 46%; height: 56vh; } #rail button { width: 20px; font-size: .66rem; } .lettered .lines, .lettered .grid { padding-right: 12px; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; } #kinds button { flex: none; padding: 0 16px; }
+    .lede { flex-direction: column; align-items: center; text-align: center; gap: 22px; } .lede > .pic { width: 62vw; } .lede .words { justify-items: center; } .lede .go { justify-content: center; gap: 6px; } .lede .go .btn { padding: 0 18px; }
+    #chosen { bottom: 154px; padding-left: 14px; } #chosen .btn { padding: 0 9px; font-size: .84rem; }
+    .prefs { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 18px; } .parts { position: static; display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--side) * -1); padding: 0 var(--side); } .parts::-webkit-scrollbar { display: none; }
+    .box { padding: 4px 16px; } .box .set { grid-template-columns: minmax(0, 1fr); row-gap: 10px; } .box .set > * { grid-column: 1 !important; grid-row: auto !important; } .box .set > .btn { justify-self: start; } .box .set.flip { grid-template-columns: minmax(0, 1fr) auto; } .box .set.flip > .switch { grid-column: 2 !important; } .keyset { grid-template-columns: minmax(0, 1fr); } .who { flex-wrap: wrap; }
+    /* One part at a time, with the controls always under the thumb. */
+    #full { padding: 12px 14px 14px; gap: 12px; } #parts { gap: 0; } #parts button { padding: 0 11px; font-size: .86rem; } #sleeve .pic { width: min(84vw, 42vh); } #sleeve .what { display: none; }
+    #words button { font-size: 1.3rem; } #line { flex: 1 1 100%; } #deck { padding: 16px 16px 10px; gap: 8px; } #deck .keys { grid-template-columns: 1fr; gap: 6px; } #deck .keys > :nth-child(1) { order: -1; } #deck .keys > :nth-child(2) { justify-content: space-between; } #deck .keys > :last-child { display: none; } #deck .mini { flex: 1; } #deck .keys > :nth-child(1) .icon { order: 2; }
+    #card { padding: 24px; }
+  }
+  .still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+</style>
+</head>
+<body class="out">
+<canvas id="scene" aria-hidden="true"></canvas>
+<div id="backdrop" hidden></div><input type="file" id="pictureFile" accept="image/*" hidden><input type="file" id="themeFile" accept=".json,application/json" hidden>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lenses"></defs></svg>
+
+<main id="signin">
+  <div class="brand"><span class="logo"></span>harmonious</div>
+  <div class="glass" id="card">
+    <form id="serverForm" novalidate>
+      <h1>Find your music</h1>
+      <p class="soft">Enter the address of your Jellyfin server.</p>
+      <label>Server address<input class="field" id="address" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="192.168.1.20 or music.example.com"></label>
+      <p class="error" id="serverError" role="alert" hidden></p>
+      <button class="btn main" id="connect">Connect</button>
+    </form>
+    <div class="pane" id="userPane" hidden>
+      <h1>Sign in to Living room</h1>
+      <div class="tabs" role="group" aria-label="How to sign in" id="how"><i class="drop"></i><button data-how="quick" aria-pressed="true">Quick Connect</button><button data-how="password" aria-pressed="false">Password</button></div>
+      <div class="pane" id="quick">
+        <p class="soft">In Jellyfin on your phone or computer, open Quick Connect and enter this code.</p>
+        <div class="code" id="code" role="img"></div>
+        <div class="waiting"><span>Waiting for approval…</span><button class="link" id="newCode">New code</button></div>
+      </div>
+      <form id="userForm" novalidate hidden>
+        <label>Username<input class="field" id="user" autocomplete="off"></label>
+        <label>Password<input class="field" id="password" type="password" autocomplete="off"></label>
+        <p class="error" id="userError" role="alert" hidden></p>
+        <button class="btn main">Sign in</button>
+      </form>
+      <p class="warn" id="insecure">The connection to Jellyfin isn't encrypted. Use it only on a network you trust.</p>
+      <div class="server" id="server"><span class="soft cut" id="where">192.168.1.20</span><button class="link" id="changeServer">Change server</button></div>
+    </div>
+  </div>
+</main>
+
+<div id="home" hidden>
+  <header id="top">
+    <div class="brand"><span class="logo"></span><span>harmonious</span></div>
+    <nav class="glass capsule tabs" id="nav" aria-label="Main"><i class="drop"></i>
+      <button data-v="home" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.2 3.5 10v9.5c0 .8.7 1.5 1.5 1.5h4.5v-6h5v6H19c.8 0 1.5-.7 1.5-1.5V10z"/></svg>Home</button>
+      <button data-v="library"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h2.5v16H5zM10 4h2.5v16H10zM14.6 4.8l2.4-.7 4.2 15.4-2.4.7z"/></svg>Library</button>
+      <button data-v="search"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.5 4.5 1.5-1.5-4.5-4.5A7.5 7.5 0 0 0 10.500 3zm0 2.200a5.300 5.300 0 1 1 0 10.600 5.300 5.300 0 0 1 0-10.600z"/></svg>Search</button>
+    </nav>
+    <div class="glass capsule mine">
+      <button class="icon" id="openCustom" aria-label="Customize" title="Customize" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></button>
+      <button class="icon avatar" id="account" aria-haspopup="menu" aria-label="Settings and account" title="Settings and account"><b>M</b></button>
+    </div>
+  </header>
+  <main id="homeView">
+  <section id="hero">
+    <div class="art" id="heroArt"></div>
+    <div class="words"><div class="soft" id="heroWhy"></div><h1 id="song"></h1><div class="soft" id="songBy"></div>
+      <div class="go"><button class="btn main" id="heroPlay"></button><button class="btn glass capsule" id="heroAlbum">Go to album</button></div></div>
+    <div class="glass" id="picks" role="group" aria-label="Favorites"></div>
+  </section>
+  <div id="rows"></div>
+  </main>
+  <main class="page" id="page" hidden></main>
+</div>
+
+<section id="full" aria-label="Player" hidden>
+  <canvas id="viz" aria-hidden="true"></canvas>
+  <header>
+    <div class="glass capsule"><button class="icon" id="closeFull" aria-label="Close the player" title="Close the player"></button></div>
+    <div class="glass capsule" id="parts" role="group" aria-label="Show"><button data-part="cover">Cover</button><button data-part="words">Lyrics</button><button data-part="queue">Queue</button></div>
+    <div class="glass capsule"><button class="icon" id="vizButton"></button><button class="icon" id="fullCustom" aria-label="Customize" title="Customize"></button></div>
+  </header>
+  <div id="stage">
+    <div id="sleeve"><div class="pic"><img id="bigCover" alt=""></div><div class="what"><h1 id="bigName"></h1><p class="soft" id="bigBy"></p></div></div>
+    <div id="words" aria-label="Lyrics"></div>
+    <aside class="glass dense" id="line" aria-label="Queue"><header><h2 id="count"></h2><button class="icon" id="similar" aria-label="Add similar songs" title="Add similar songs"></button><button class="icon" id="saveQueue" aria-label="Save as a playlist" title="Save as a playlist"></button></header><ol id="queue"></ol></aside>
+  </div>
+  <div class="glass" id="deck">
+    <div class="time"><span id="bigAt"></span><input type="range" id="bigSeek" min="0" value="0" aria-label="Position in the song"><span id="bigLen"></span></div>
+    <div class="keys">
+      <div><div class="mini" id="mini"><div class="name cut" id="miniName"></div><div class="by soft cut" id="miniBy"></div></div><button class="icon" id="heart"></button></div>
+      <div><button class="icon mode" id="shuffle"></button><button class="icon" id="bigPrev" aria-label="Previous"></button><button class="icon" id="bigToggle"></button><button class="icon" id="bigNext" aria-label="Next"></button><button class="icon mode" id="repeat"></button></div>
+      <div><button class="icon" id="mute"></button><input type="range" id="volume" min="0" max="100" value="80" aria-label="Volume"></div>
+    </div>
+  </div>
+</section>
+<div class="glass capsule dense" id="chosen" role="group" aria-label="Selected songs" hidden></div>
+
+<div class="glass capsule" id="player" hidden>
+  <button id="toPlayer"><span class="disc"><img id="disc" alt=""></span><span class="info"><span class="name cut" id="playName"></span><span class="by soft cut" id="playBy"></span></span></button>
+  <div class="controls"><button class="icon far" id="prev" aria-label="Previous"></button><button class="icon" id="toggle"></button><button class="icon" id="next" aria-label="Next"></button></div>
+  <div class="time"><span id="at"></span><input type="range" id="seek" min="0" value="0" aria-label="Position in the song"><span id="len"></span></div>
+  <button class="icon far" id="expand" aria-label="Open the player" title="Open the player"></button>
+</div>
+<aside class="glass dense" id="custom" aria-label="Customize" hidden><header><h2>Customize</h2><button class="icon" id="closeCustom" aria-label="Close"></button></header><div id="options"></div></aside>
+<div class="glass dense" id="menu" role="menu" hidden></div>
+<div id="say" role="status" hidden></div>
+<div id="draft"><span>Draft screens:</span><button data-state="server">Address</button><button data-state="failed">Error</button><button data-state="user">Sign in</button><button data-state="fixed">Server set in Docker</button><button data-state="password">No Quick Connect</button><button data-state="home">Home</button><button data-view="library">Library</button><button data-view="album">Album</button><button data-view="search">Search</button><button data-view="player">Player</button><button data-view="settings">Settings</button></div>
+
+<script>
+const $ = id => document.getElementById(id), all = (q, el = document) => [...el.querySelectorAll(q)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const P = { play: "M8 5.500v13c0 .8.900 1.300 1.600.900l10.200-6.500c.6-.4.6-1.300 0-1.700L9.600 4.600C8.900 4.200 8 4.700 8 5.500z", pause: "M7.500 5h2c.6 0 1 .4 1 1v12c0 .6-.4 1-1 1h-2c-.6 0-1-.4-1-1V6c0-.6.4-1 1-1zm7 0h2c.6 0 1 .4 1 1v12c0 .6-.4 1-1 1h-2c-.6 0-1-.4-1-1V6c0-.6.4-1 1-1z",
+  prev: "M6 6h2v12H6zM9.500 12l8.500 6V6z", next: "M6 18l8.500-6L6 6v12zM16 6v12h2V6h-2z", expand: "M21 11V3h-8l3.290 3.290-10 10L3 13v8h8l-3.290-3.290 10-10z", plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z", photo: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6c0-1.100.9-2 2-2zm0 13h14l-4.500-6-3.500 4.500-2.500-3z",
+  close: "M19 6.410 17.590 5 12 10.590 6.410 5 5 6.410 10.590 12 5 17.590 6.410 19 12 13.410 17.590 19 19 17.590 13.410 12z",
+  up: "M7.410 15.410 12 10.830l4.590 4.580L18 14l-6-6-6 6z", down: "M7.410 8.590 12 13.170l4.590-4.580L18 10l-6 6-6-6z", left: "M15.410 7.410 14 6l-6 6 6 6 1.410-1.410L10.830 12z", right: "M8.590 16.590 10 18l6-6-6-6-1.410 1.410L13.170 12z", heart: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z", heartOff: "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zM12.1 18.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
+  shuffle: "M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zM14.83 13.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z", repeat: "M7 7h10v3l4-4-4-4v3H5v6h2V7zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2v4z", similar: "M14 10H2v2h12v-2zM14 6H2v2h12V6zM18 14v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z",
+  viz: "M7 18h2V6H7v12zM11 22h2V2h-2v20zM3 14h2v-4H3v4zM15 18h2V6h-2v12zM19 10v4h2v-4h-2z", tune: "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z", list: "M4 5h3v3H4zM9 5.5h11v2H9zM4 10.500h3v3H4zM9 11h11v2H9zM4 16h3v3H4zM9 16.500h11v2H9z", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", grip: "M5 9h14v2H5zM5 13h14v2H5z", save: "M17 3H7a2 2 0 0 0-2 2v16l7-3 7 3V5a2 2 0 0 0-2-2z",
+  search: "M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.5 4.5 1.5-1.5-4.5-4.5A7.5 7.5 0 0 0 10.5 3zm0 2.200a5.300 5.300 0 1 1 0 10.600 5.300 5.300 0 0 1 0-10.600z", sound: "M3 9v6h4l5 5V4L7 9H3zM16.500 12A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4zM14 3.200v2.100a7 7 0 0 1 0 13.400v2.100a9 9 0 0 0 0-17.600z", mute: "M3 9v6h4l5 5V4L7 9H3zM21 9.400 19.600 8 17.300 10.300 15 8 13.600 9.400l2.300 2.300L13.600 14 15 15.400l2.300-2.300 2.300 2.300L21 14l-2.300-2.300z",
+  more: "M6 10a2 2 0 1 0 .01 0zM12 10a2 2 0 1 0 .01 0zM18 10a2 2 0 1 0 .01 0z" };
+const icon = n => `<svg class="i" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+for (const [id, n] of Object.entries({ prev: "prev", next: "next", expand: "expand", closeCustom: "close", closeFull: "down", fullCustom: "tune", vizButton: "viz", similar: "similar", saveQueue: "save", bigPrev: "prev", bigNext: "next" })) $(id).innerHTML = icon(n);
+$("heroPlay").innerHTML = icon("play") + "Play";
+// The TV app's mark, two pillars joined by a sound wave, as clear glass.
+all(".logo").forEach((el, n) => el.innerHTML = `<svg viewBox="12 14 76 72"><defs><linearGradient id="g${n}" gradientUnits="userSpaceOnUse" x1="20" y1="15" x2="80" y2="85"><stop stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient></defs><g fill="none" stroke="url(#g${n})" stroke-width="13" stroke-linecap="round"><path d="M28 24V76M72 24V76"/><path d="M28 50C35 39 43 39 50 50S65 61 72 50"/></g></svg>`);
+
+/* ---- Placeholder music: names are invented and covers are drawn here ---- */
+const svg = (defs, body) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="800" height="800"><defs>${defs}</defs>${body}</svg>`);
+const lin = (id, a, b, c = b) => `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+const rad = (id, a, b, o = 1) => `<radialGradient id="${id}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}" stop-opacity="${o}"/></radialGradient>`;
+const sky = `<rect width="400" height="400" fill="url(#s)"/>`, times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+const wave = (y, h, w, p) => { let d = `M-10 ${y}`; for (let x = 0; x <= 410; x += 10) d += `L${x} ${(y + Math.sin(x / w + p) * h).toFixed(1)}`; return d; };
+const covers = {
+  lanterns: [["#ff9a4d", "#d8483f", "#54206b"], svg(lin("s", "#2b1046", "#8d2c58", "#f0703f") + rad("l", "#fff0b8", "#ff8a3a") + rad("h", "#ffb45e", "#ff7a3a", 0), sky + [[285,120,58],[130,185,40],[330,262,34],[215,285,25],[70,300,20],[215,80,16],[370,60,20]].map(([x,y,r]) => `<circle cx="${x}" cy="${y}" r="${r * 2.4}" fill="url(#h)" opacity=".6"/><ellipse cx="${x}" cy="${y}" rx="${r * .86}" ry="${r}" fill="url(#l)"/><path d="M${x - r * .4} ${y - r}h${r * .8}M${x - r * .4} ${y + r}h${r * .8}" stroke="#6b1f3a" stroke-width="${r * .12}"/>`).join(""))],
+  orbit: [["#27c7c0", "#1b6aa5", "#0c2b52"], svg(lin("s", "#06182c", "#0b3a5c", "#0f6b78") + `<linearGradient id="p"><stop stop-color="#b8fff0"/><stop offset="1" stop-color="#1a8f9d"/></linearGradient>`, sky + times(9, i => `<ellipse cx="225" cy="190" rx="${70 + i * 30}" ry="${26 + i * 11}" transform="rotate(-24 225 190)" fill="none" stroke="#7ff5e6" stroke-width="${2.6 - i * .2}" opacity="${.75 - i * .07}"/>`) + `<circle cx="225" cy="190" r="52" fill="url(#p)"/><circle cx="330" cy="108" r="11" fill="#ffd27a"/>`)],
+  copper: [["#f5a648", "#cf4a33", "#5e1c33"], svg(lin("s", "#f8c469", "#e6733c", "#b53a35"), sky + `<circle cx="255" cy="165" r="78" fill="#fff1c7"/>` + [["#b8402f",235,22,60,0],["#86293a",280,26,75,2],["#551a35",325,20,55,4],["#2c0d25",368,14,70,1]].map(([c,y,h,w,p]) => `<path d="${wave(y,h,w,p)}V410H-10z" fill="${c}"/>`).join(""))],
+  bus: [["#8b74ff", "#3a3fb8", "#141548"], svg(lin("s", "#0c0d2c", "#1d1f63", "#3b2a86"), sky + `<g transform="rotate(-14 200 200)">` + times(48, i => `<rect x="${-60 + (i % 8) * 66}" y="${-50 + (i >> 3) * 84}" width="50" height="62" rx="11" fill="${["#ffc873","#8d7bff","#2a2d7d","#ff8fb5","#3b3fa3","#2a2d7d","#c9beff"][(i * 5 + (i >> 3)) % 7]}" opacity=".92"/>`) + `</g>`)],
+  fern: [["#77cf73", "#1f7a59", "#0a3a35"], svg(lin("s", "#0b3a33", "#125a48", "#0a2f2e"), sky + times(3, k => `<g transform="translate(${90 + k * 115} 420) rotate(${-16 + k * 15}) scale(${1.05 - k * .08})"><path d="M0 0V-370" stroke="#c9f2a5" stroke-width="3"/>` + times(15, i => `<g transform="translate(0 ${-26 - i * 23})"><ellipse cx="${-(48 - i * 2.600)}" rx="${46 - i * 2.600}" ry="8.500" transform="rotate(24)" fill="${["#8fdc7c","#4fb06f","#2d8a63"][k]}"/><ellipse cx="${48 - i * 2.600}" rx="${46 - i * 2.600}" ry="8.500" transform="rotate(-24)" fill="${["#6cc673","#3d9c68","#23795a"][k]}"/></g>`) + `</g>`))],
+  halfway: [["#ff6f91", "#6a3df0", "#2c1a78"], svg("", `<rect width="400" height="400" fill="#f3e7da"/><path d="M200 60a140 140 0 0 0 0 280z" fill="#ff5f7e"/><path d="M200 100a140 140 0 0 1 0 280z" fill="#5630e0"/><circle cx="292" cy="78" r="26" fill="#ffb938"/>`)],
+  undertow: [["#4aa8ff", "#2456c9", "#101f5c"], svg(lin("s", "#cfe9ff", "#7bc0f7"), sky + times(9, i => `<path d="${wave(110 + i * 33, 20 + i, 48 + i * 4, i * 1.300)}V410H-10z" fill="hsl(${206 + i * 3} ${78}% ${66 - i * 6}%)"/>`))],
+  chalk: [["#c9b8a0", "#7d6f86", "#3a3347"], svg("", `<rect width="400" height="400" fill="#ddd3c4"/>` + times(24, i => `<path d="${wave(24 + i * 15.500, 3 + 26 * Math.exp(-(((i - 12) / 5) ** 2)), 21 + i % 4 * 3, i * .900)}" fill="none" stroke="#2b2735" stroke-width="4.500"/>`))],
+  signal: [["#ff5a4a", "#a81f4f", "#3b0d33"], svg(lin("s", "#1d0719", "#4f0f33", "#8f1f3a") + lin("f", "#ffe08a", "#ff5b3d", "#a81445"), sky + times(17, i => { const h = 60 + 250 * Math.abs(Math.sin(i * 1.700) * Math.cos(i * .4)); return `<rect x="${14 + i * 22.500}" y="${200 - h / 2}" width="13" height="${h}" rx="6.500" fill="url(#f)"/>`; }))],
+  garden: [["#5fd6b4", "#e889b8", "#3a4f9b"], svg("", `<rect width="400" height="400" fill="#14264a"/><g style="mix-blend-mode:screen" opacity=".8">` + times(7, i => `<circle cx="${200 + 78 * Math.cos(i * .898)}" cy="${200 + 78 * Math.sin(i * .898)}" r="92" fill="${["#ff6fa8","#34cfa6","#5b83ff","#ffb861"][i % 4]}" opacity=".55"/>`) + `</g><circle cx="200" cy="200" r="30" fill="#fff3d6"/>`)],
+  violet: [["#c08bff", "#ff8a8a", "#4a2a86"], svg(lin("s", "#3a1d78", "#a45ad0", "#ffae8c"), sky + `<circle cx="200" cy="235" r="98" fill="none" stroke="#fff0dd" stroke-width="16"/><path d="M0 268H400V400H0z" fill="#2a1259"/>` + times(6, i => `<rect x="${112 + i * 12}" y="${284 + i * 17}" width="${176 - i * 24}" height="6" rx="3" fill="#ffc6a8" opacity="${1 - i * .14}"/>`))],
+  northern: [["#3fe0a0", "#2a8fd0", "#13224f"], svg(lin("s", "#070d26", "#0e2347", "#123a55") + `<linearGradient id="a" x2="0" y2="1"><stop stop-color="#6bffc0" stop-opacity="0"/><stop offset=".6" stop-color="#52f2b0"/><stop offset="1" stop-color="#3aa0ff" stop-opacity="0"/></linearGradient>`, sky + times(40, i => { const y = 60 + 46 * Math.sin(i / 5); return `<rect x="${i * 10}" y="${y}" width="11" height="${200 + 40 * Math.cos(i / 3)}" fill="url(#a)" opacity="${.35 + .4 * Math.abs(Math.sin(i * .7))}"/>`; }) + `<path d="M0 330 90 262 150 312 240 236 330 310 400 270V400H0z" fill="#050918"/>`)],
+};
+/* A song is { kind, name, by, art, album, time }; albums, playlists and artists have songs instead. */
+const lead = { "Festival": "Paper Lanterns", "Tidal Maps": "Slow Orbit", "Amber Room": "Copper Sky", "Small Hours": "Night Bus Home", "Orchard": "Fern", "Kite Weather": "Halfway Light", "White Noise": "Chalk Lines", "Static Bloom": "Signal Fires", "Glass Garden": "Marigold" };
+const first = "Hollow Silver Quiet Distant Golden Paper Winter Open Broken Little Second Slow Blue Empty Early Velvet".split(" "), noun = "Harbor Window River Signal Garden Morning Avenue Satellite Letter Mountain Shoreline Echo Kitchen Umbrella Daylight Yard Zephyr".split(" "), tail = "Road Lights Song Waltz Hymn Drive Weather".split(" ");
+let serial = 0; const named = k => k % 2 ? `${noun[k % 17]} ${tail[k % 7]}` : `${first[k / 2 % 16]} ${noun[k % 17]}`;
+const albums = `Northern Line|Sable Run|2026|Electronic|northern
+Kite Weather|Juniper Vale|2026|Indie|halfway
+Tidal Maps|The Quiet Tides|2026|Ambient|orbit
+Amber Room|Marlow & Finch|2026|Folk|copper
+Afterimage|Pale Station|2025|Rock|chalk
+Lowlands|Low Meadow|2025|Folk|fern
+Festival|Juniper Vale|2025|Indie|lanterns
+Static Bloom|Sable Run|2025|Electronic|signal
+Undertow|The Quiet Tides|2023|Ambient|undertow
+Orchard|Low Meadow|2021|Folk|fern
+Small Hours|Ada Kestrel|2019|Jazz|bus
+Glass Garden|Ines Moreau|2017|Jazz|garden
+White Noise|Pale Station|2015|Rock|chalk
+Ember Season|Marlow & Finch|2012|Folk|signal
+Saltwater|Harbor Choir|2008|Choral|undertow
+Violet Hour|Sable Run|1998|Electronic|violet`.split("\n").map(row => {
+  const [name, by, year, genre, art] = row.split("|"), album = { kind: "album", name, by, year: +year, genre, art };
+  album.songs = list(8 + name.length % 4, i => { const k = serial++; return { kind: "song", name: i ? named(k) : lead[name] || name, by, art, album, genre, year: +year, time: 150 + k * 37 % 170 }; });
+  return album;
+});
+function list(n, f) { return Array.from({ length: n }, (_, i) => f(i)); }
+const songs = albums.flatMap(a => a.songs), song = name => songs.find(s => s.name === name), album = name => albums.find(a => a.name === name);
+const playlists = [["Late Drive", 42, "bus", 7], ["Rainy Sunday", 28, "undertow", 11], ["Warm Up", 19, "signal", 13], ["Focus", 64, "orbit", 17]].map(([name, n, art, step]) => ({ kind: "playlist", name, by: n + " songs", art, songs: list(n, i => songs[i * step % songs.length]) }));
+const artists = [...new Set(albums.map(a => a.by))].map(name => { const own = albums.filter(a => a.by === name); return { kind: "artist", name, by: own.length + (own.length > 1 ? " albums" : " album"), art: own[0].art, albums: own, songs: own.flatMap(a => a.songs) }; });
+const library = {
+  played: { title: "Most played", look: "songs", items: ["Paper Lanterns", "Slow Orbit", "Copper Sky", "Night Bus Home", "Fern", "Halfway Light", "Undertow", "Chalk Lines", "Signal Fires", "Marigold", "Violet Hour", "Northern Line"].map(song) },
+  explore: { title: "Rediscover", look: "poster", items: ["Glass Garden", "Violet Hour", "Small Hours", "Saltwater", "Ember Season", "Orchard", "White Noise"].map(album) },
+  released: { title: "New releases", look: "album", items: albums.slice(0, 8) },
+  playlists: { title: "Playlists", look: "album", items: playlists },
+  recent: { title: "Recently played", look: "songs", items: songs.filter((s, i) => i % 12 === 4) },
+  added: { title: "Recently added", look: "album", items: [11, 3, 8, 15, 0, 6, 13].map(i => albums[i]) },
+  loved: { title: "Favorites", look: "songs", get items() { return [...faves].filter(x => x.kind === "song"); } },
+};
+// A home row can also be made from any playlist or genre.
+const rowOf = id => { const [kind, name] = id.split(":"); return library[id] || (kind === "playlist" ? { title: name, look: "songs", items: playlists.find(p => p.name === name)?.songs.slice(0, 12) || [] } : { title: name, look: "album", items: albums.filter(a => a.genre === name) }); };
+let picks = ["Northern Line", "Paper Lanterns", "Violet Hour", "Slow Orbit", "Copper Sky"].map(song);
+const faves = new Set([...picks, album("Violet Hour"), playlists[0], artists[1]]);
+const verses = ["Streetlights hum along the water", "You left the radio on low", "Every window holds a colour", "I only half remember now", "", "So take the long way round tonight", "Let the city do the talking", "We were never in a hurry", "We were only ever walking", "", "Morning folds up like a letter", "Put away and never sent", "I can hear the kettle singing", "In the house where summer went", "", "So take the long way round tonight", "Let the city do the talking", "We were never in a hurry", "We were only ever walking"];
+
+/* ---- Settings ---- */
+const defaults = { frost: 10, glass: "liquid", round: 100, color: "cover", accent: "#ffffff", text: 100, cover: 200, space: "roomy", motion: "full", banner: "favorites", level: "auto", gapless: false, cross: 0, quality: "original", similar: "20", vizColor: "white", sense: 100, bands: 56, useKeys: true, themes: [],
+  keys: { toggle: " ", next: "n", prev: "p", forward: "ArrowRight", back: "ArrowLeft", louder: "=", quieter: "-", mute: "m", love: "l", shuffle: "s", repeat: "r", player: "f", search: "/" }, library: "list", viz: "off", parts: { cover: true, words: true, queue: true }, rows: [["played", 1], ["explore", 1], ["released", 1], ["playlists", 0], ["recent", 0], ["added", 0], ["loved", 0]] };
+const fresh = () => JSON.parse(JSON.stringify(defaults));
+let settings = fresh();
+try { settings = { ...settings, ...JSON.parse(localStorage.getItem("harmonious-draft-3") || "{}") }; } catch {}
+const scenes = { cover: null, aurora: ["#7b4dff", "#2fb7ff", "#ff4d8d"], sea: ["#22b8b0", "#2569d8", "#123a70"], ember: ["#ff7a45", "#c7304f", "#54206b"], night: ["#2a2d44", "#1a1c2c", "#10111c"] };
+const calm = matchMedia("(prefers-reduced-motion: reduce)"), still = () => settings.motion === "less" || calm.matches;
+
+/* ---- Background: colours from the cover, drifting slowly. Drawn tiny and stretched, so it costs little. ---- */
+const canvas = $("scene"), ctx = canvas.getContext("2d");
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+// White text sits straight on this, so no colour may be lighter than it can stand out from.
+const dim = c => { const l = (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255, k = Math.min(1, .36 / l); return c.map(v => v * k); };
+let from = null, goal = null, since = 0, state = "server", shown = "northern", time = 0, last = 0;
+// An accent is used for words too, so a dark one is lightened until it can be read.
+const lightness = c => (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255;
+const readable = hex => { let c = rgb(hex); while (lightness(c) < .68) c = c.map(v => v + (255 - v) * .1 + 1); return c.map(v => Math.min(255, Math.round(v))); };
+const accentNow = () => readable(settings.accent === "cover" ? covers[shown][0][0] : settings.accent);
+function recolor() {
+  document.documentElement.style.setProperty("--accent", `rgb(${accentNow()})`);
+  const next = (scenes[settings.color] || covers[shown][0]).map(rgb).map(dim);
+  if (goal && String(goal) === String(next)) return;
+  from = goal ? colorsNow() : next; goal = next; since = performance.now(); wake();
+}
+const mixAt = () => still() ? 1 : clamp((performance.now() - since) / 1100, 0, 1);
+const colorsNow = () => goal.map((c, i) => c.map((v, k) => from[i][k] + (v - from[i][k]) * mixAt()));
+function blob(x, y, r, c, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c.map(Math.round)},${a})`); g.addColorStop(1, `rgba(${c.map(Math.round)},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+function drawHome() {
+  const w = 160, h = 100; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const [a, b, c] = colorsNow(), t = time / 9;
+  ctx.fillStyle = `rgb(${c.map(v => Math.round(v * .72))})`; ctx.fillRect(0, 0, w, h);
+  blob(w * (.2 + .1 * Math.sin(t)), h * (.35 + .15 * Math.cos(t * .8)), 85, b, .95);
+  blob(w * (.85 + .08 * Math.cos(t * .7)), h * (.25 + .12 * Math.sin(t)), 70, a, .8);
+  blob(w * (.65 + .12 * Math.sin(t * .6)), h * (.95 + .08 * Math.cos(t)), 80, b, .75);
+  blob(w * .1, h * 1.05, 60, a, .5);
+}
+// Behind the sign-in: the logo's sound wave as ribbons of light, for the glass to bend.
+function drawWaves() {
+  const w = innerWidth, h = innerHeight; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = "#0b0716"; ctx.fillRect(0, 0, w, h);
+  const big = Math.max(w, h);
+  blob(w * .12, h * .2, big * .5, [96, 52, 230], .55); blob(w * .92, h * .85, big * .5, [240, 52, 120], .45); blob(w * .85, h * .08, big * .3, [30, 150, 230], .35);
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  [[0, "#5fd0ff"], [.35, "#8f6bff"], [.7, "#ff6fa8"], [1, "#ffb26b"]].forEach(s => g.addColorStop(...s));
+  ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.globalCompositeOperation = "lighter";
+  const tall = Math.min(h * .24, 220), long = Math.max(w, 700);
+  for (let i = 0; i < 30; i++) {
+    const k = i / 29; ctx.globalAlpha = .12 + .7 * Math.sin(k * Math.PI) ** 2; ctx.beginPath();
+    for (let x = -20; x <= w + 20; x += 14) {
+      const u = x / long, y = h * .52 + (k - .5) * 130 * Math.cos(u * 4 + time * .25) + tall * (.5 + .5 * k) * Math.sin(u * 7 + time * .4 + k * 1.500);
+      x < 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+let ticking = false;
+function wake() { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }
+function frame(now) {
+  const home = state === "home", moving = !still() && !document.hidden && (!home || playing && !paused || mixAt() < 1);
+  // Home drifts too slowly for more than 12 pictures a second to be noticed.
+  const gap = home && mixAt() === 1 ? 83 : 32;
+  if (now - last >= gap || !moving) { time += Math.min(.1, (now - last) / 1000); last = now; home ? drawHome() : drawWaves(); }
+  if (moving) requestAnimationFrame(frame); else ticking = false;
+}
+document.addEventListener("visibilitychange", wake);
+
+/* ---- Liquid glass. Only Chromium can bend a backdrop; others keep the blur in the styles. ---- */
+const bends = CSS.supports("backdrop-filter", "url(#x)") && !!window.chrome, made = {};
+const watch = new ResizeObserver(() => lenses());
+let panes = 0; function dress() { all(".glass").forEach(el => { el.dataset.lens ||= "lens" + ++panes; watch.observe(el); }); }
+dress();
+document.addEventListener("pointermove", e => { const g = e.target.closest?.(".glass"); if (!g) return; const r = g.getBoundingClientRect(); g.style.setProperty("--mx", e.clientX - r.left + "px"); g.style.setProperty("--my", e.clientY - r.top + "px"); }, { passive: true });
+function lenses() {
+  for (const el of all(".glass")) {
+    const w = el.offsetWidth, h = el.offsetHeight, id = el.dataset.lens, dense = el.matches(".dense"), blur = Math.max(.6 + settings.frost * .14, dense ? 11 : 0);
+    if (settings.glass !== "liquid" || !bends || !w || !h) { el.style.backdropFilter = ""; continue; }
+    const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2), key = [w, h, r, blur].join();
+    if (made[id] !== key) { made[id] = key; $(id)?.remove(); $("lenses").insertAdjacentHTML("beforeend", lens(id, w, h, r, blur, dense ? .4 : .55)); }
+    el.style.backdropFilter = `url(#${id})`;
+  }
+}
+function lens(id, w, h, r, blur, light) {
+  const s = w * h > 60000 ? .5 : 1, map = document.createElement("canvas"); map.width = Math.ceil(w * s); map.height = Math.ceil(h * s);
+  const c = map.getContext("2d"), image = c.createImageData(map.width, map.height), bevel = Math.min(46, h / 2), power = Math.min(80, h * .9);
+  const dist = (x, y) => { const a = Math.abs(x) - w / 2 + r, b = Math.abs(y) - h / 2 + r; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r; };
+  for (let y = 0, at = 0; y < map.height; y++) for (let x = 0; x < map.width; x++, at += 4) {
+    const px = (x + .5) / s - w / 2, py = (y + .5) / s - h / 2, edge = clamp(1 + dist(px, py) / bevel, 0, 1), bend = edge ** 2.500 * 127;
+    let nx = 0, ny = 0;
+    if (edge) { nx = dist(px + 1, py) - dist(px - 1, py); ny = dist(px, py + 1) - dist(px, py - 1); const n = Math.max(Math.hypot(nx, ny), .001); nx /= n; ny /= n; }
+    image.data[at] = 128 - nx * bend; image.data[at + 1] = 128 - ny * bend; image.data[at + 2] = 128; image.data[at + 3] = 255;
+  }
+  c.putImageData(image, 0, 0);
+  // Each colour bends a little differently, as in real glass.
+  const one = (n, k, row) => `<feDisplacementMap in="soft" in2="map" scale="${power * 2 * k}" xChannelSelector="R" yChannelSelector="G"/><feColorMatrix values="${row}" result="${n}"/>`;
+  return `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+    <feImage href="${map.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/><feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="soft"/>
+    ${one("r", 1.1, "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0")}${one("g", 1, "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0")}${one("b", .9, "0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0")}
+    <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/><feColorMatrix type="saturate" values="1.5"/>
+    <feComponentTransfer><feFuncR type="linear" slope="${light}"/><feFuncG type="linear" slope="${light}"/><feFuncB type="linear" slope="${light}"/></feComponentTransfer></filter>`;
+}
+
+/* ---- Tabs ---- */
+function drop(tabs, to = tabs.querySelector("[aria-current], [aria-pressed=true]")) { const d = tabs.querySelector(".drop"); if (!to) return d.style.width = "0"; d.style.width = to.offsetWidth + "px"; d.style.transform = `translateX(${to.offsetLeft}px)`; }
+const drops = () => all(".tabs").forEach(t => { if (t.offsetWidth) drop(t); });
+
+/* ---- Home ---- */
+const picture = k => `<img src="${covers[k][1]}" alt="" loading="lazy" draggable="false">`;
+let pick = 0, playing = null, paused = false, at = 0, queue = [], place = 0;
+function hero(i) {
+  pick = i; const { name, by, art } = picks[i];
+  $("heroArt").innerHTML = picture(art); $("song").textContent = name; $("songBy").textContent = by;
+  all("#picks button").forEach((b, n) => b.setAttribute("aria-pressed", n === i));
+}
+function banner() {
+  picks = settings.banner === "added" ? library.added.items.slice(0, 5).map(a => a.songs[0]) : ["Northern Line", "Paper Lanterns", "Violet Hour", "Slow Orbit", "Copper Sky"].map(song);
+  $("heroWhy").textContent = settings.banner === "added" ? "Recently added" : "From your favorites"; $("hero").hidden = settings.banner === "off"; document.body.classList.toggle("plain", settings.banner === "off");
+  drawPicks(); hero(0);
+}
+const drawPicks = () => $("picks").innerHTML = picks.map(({ name, by, art }, i) => `<button data-pick="${i}" aria-label="${name}, ${by}">${picture(art)}</button>`).join("");
+$("picks").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; hero(+b.dataset.pick); if (!playing) { shown = picks[pick].art; recolor(); } };
+$("heroPlay").onclick = () => play(picks, pick); $("heroAlbum").onclick = () => open("album", picks[pick].album);
+function drawRows() {
+  $("rows").innerHTML = settings.rows.filter(r => r[1]).map(([id]) => { const { title, look, items } = rowOf(id), g = lists.push(items) - 1;
+    return `<section data-row="${id}"><div class="head"><h2>${title}</h2><div><button class="icon" data-way="-1" aria-label="Scroll back">${icon("left")}</button><button class="icon" data-way="1" aria-label="Scroll on">${icon("right")}</button></div></div>
+    <div class="strip ${look === "songs" ? "songs" : ""}">${items.map((x, n) => { const name = esc(x.name), by = esc(x.by), more = `<button class="icon more" aria-label="More for ${name}">${icon("more")}</button>`, at = `data-g="${g}" data-n="${n}"`;
+      return look === "songs" ? `<div class="item song" ${at}><button class="open" aria-label="Play ${name}, ${by}"></button><div class="pic">${picture(x.art)}${beat}</div><div class="text"><div class="name cut">${name}</div><div class="by soft cut">${by}</div></div>${more}</div>`
+        : look === "poster" ? `<div class="item poster" ${at}><div class="pic">${picture(x.art)}<div class="text"><div class="name cut">${name}</div><div class="by soft cut">${by}, ${x.year}</div></div><button class="open" aria-label="Open ${name}, ${by}"></button>${more}<button class="icon play" aria-label="Play ${name}">${icon("play")}</button></div></div>`
+        : card(x, g, n); }).join("")}</div></section>`; }).join("") || `<p class="soft" style="padding:0 var(--side)">Every row is hidden. Turn some on in Customize.</p>`;
+  bind($("rows")); mark();
+}
+const mark = () => all(".item").forEach(el => el.classList.toggle("now", !!playing && el.music === source(playing)));
+// Each time a song is queued it gets its own copy, so the same song can be in the queue twice.
+const copy = s => ({ ...s, of: source(s) });
+function play(items, n) {
+  if (!items.length) return; const own = items.map(copy);
+  if (n < 0) { base = own; queue = mix(own); place = 0; } else { base = null; queue = own; place = n; }
+  at = 0; paused = false; show();
+}
+function add(items, next) {
+  if (!playing) return play(items, 0);
+  queue.splice(next ? place + 1 : queue.length, 0, ...items.map(copy)); requeue(); say((next ? "Playing next: " : "Added to the queue: ") + (items.length === 1 ? items[0].name : plural(items.length, "song")));
+}
+function show() {
+  playing = queue[place]; shown = playing.art; $("player").hidden = false;
+  $("disc").src = covers[shown][1]; $("playName").textContent = playing.name; $("playBy").textContent = playing.by; $("toPlayer").setAttribute("aria-label", `Open the player: ${playing.name}, ${playing.by}`);
+  for (const id of ["seek", "bigSeek"]) $(id).max = playing.time; for (const id of ["len", "bigLen"]) $(id).textContent = length(playing.time);
+  tick(); mark(); recolor(); wake(); if (!$("full").hidden) drawFull();
+}
+const fill = r => r.style.setProperty("--at", (r.value - r.min) / (r.max - r.min) * 100 + "%");
+function tick() {
+  for (const id of ["toggle", "bigToggle"]) { $(id).innerHTML = icon(paused ? "play" : "pause"); $(id).setAttribute("aria-label", paused ? "Play" : "Pause"); } document.body.classList.toggle("paused", paused);
+  for (const id of ["at", "bigAt"]) $(id).textContent = length(at); for (const id of ["seek", "bigSeek"]) { $(id).value = at; fill($(id)); } follow(); dance();
+}
+// Like most players, Previous first goes back to the start of the song.
+const skip = d => { if (d > 0 || at <= 3) place = (place + d + queue.length) % queue.length; at = 0; show(); };
+function ended() { if (repeat === "one") { at = 0; tick(); } else if (repeat === "off" && place === queue.length - 1) { at = 0; paused = true; tick(); } else skip(1); }
+setInterval(() => { if (playing && !paused && state === "home") ++at > playing.time ? ended() : tick(); }, 1000);
+$("toggle").onclick = () => { paused = !paused; tick(); wake(); }; $("prev").onclick = () => skip(-1); $("next").onclick = () => skip(1); $("seek").oninput = e => { at = +e.target.value; tick(); };
+$("rows").onclick = e => { const b = e.target.closest("[data-way]"); if (!b) return touch(e); const s = b.closest("section").querySelector(".strip"); s.scrollBy({ left: b.dataset.way * s.clientWidth * .8, behavior: still() ? "auto" : "smooth" }); };
+$("rows").oncontextmenu = e => rightClick(e);
+let quiet; function say(t) { $("say").textContent = t; $("say").hidden = false; clearTimeout(quiet); quiet = setTimeout(() => $("say").hidden = true, 2400); }
+function pop(el) { el.classList.remove("opening"); el.offsetWidth; el.classList.add("opening"); }
+let menuFrom = null;
+function menu(list, x, y) {
+  const m = $("menu"); if (m.hidden) menuFrom = document.activeElement;
+  m.innerHTML = list.map(([t]) => `<button role="menuitem">${esc(t)}</button>`).join(""); m.hidden = false;
+  m.style.left = clamp(x, 12, innerWidth - m.offsetWidth - 12) + "px"; m.style.top = clamp(y, 12, innerHeight - m.offsetHeight - 12) + "px"; pop(m);
+  m.onclick = e => { const i = [...m.children].indexOf(e.target); if (i < 0) return; e.stopPropagation(); m.hidden = true; list[i][1](); }; m.firstChild.focus();
+}
+$("menu").onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const b = [...$("menu").children]; b[(b.indexOf(document.activeElement) + d + b.length) % b.length].focus(); } };
+$("account").onclick = e => { e.stopPropagation(); const r = $("account").getBoundingClientRect(); menu([["Settings", () => open("settings")], ["Sign out", () => go("server")]], r.right - 220, r.bottom + 12); };
+document.addEventListener("click", e => { if (!e.target.closest("#menu")) $("menu").hidden = true; });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (!$("menu").hidden) { $("menu").hidden = true; menuFrom?.focus(); } else if (!$("custom").hidden) customize(false); else if (chosen.size) unchoose(); else if (!$("full").hidden) leaveFull(); }
+  else shortcut(e);
+});
+
+/* ---- Lists of music, used by every page. Each .item on screen knows its music and its list. ---- */
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const length = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, plural = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
+const source = x => x.of || x, loved = x => faves.has(source(x)), beat = `<span class="bars"><i></i><i></i><i></i></span>`;
+const heart = x => `<button class="icon heart" aria-pressed="${loved(x)}" aria-label="Favorite ${esc(x.name)}">${icon(loved(x) ? "heart" : "heartOff")}</button>`;
+let lists = [];
+const asLines = (items, numbered) => { const g = lists.push(items) - 1; return `<div class="lines">${items.map((x, n) => { const isSong = x.kind === "song", title = esc(x.name);
+  return `<div class="item line ${x.kind === "artist" ? "round" : ""}" data-g="${g}" data-n="${n}"><button class="open" aria-label="${isSong ? "Play" : "Open"} ${title}, ${esc(x.by)}"></button>
+    <div class="lead">${numbered ? `<span class="soft">${n + 1}</span>${beat}` : `<div class="pic">${picture(x.art)}${beat}</div>`}${isSong ? `<button class="icon tick" role="checkbox" aria-checked="false" aria-label="Select ${title}"></button>` : ""}</div>
+    <div class="text"><div class="name cut">${title}</div>${numbered ? "" : `<div class="by soft cut">${esc(x.by)}${x.kind === "album" ? ` · ${x.year}` : ""}</div>`}</div>
+    ${x.genre && !numbered ? `<div class="from by soft cut">${esc(isSong ? x.album.name : x.genre)}</div>` : ""}${isSong ? `<span class="long soft">${length(x.time)}</span>` : ""}${heart(x)}<button class="icon more" aria-label="More for ${title}">${icon("more")}</button></div>`; }).join("")}</div>`; };
+const card = (x, g, n) => { const title = esc(x.name); return `<div class="item album ${x.kind === "artist" ? "round" : ""}" data-g="${g}" data-n="${n}"><div class="pic">${picture(x.art)}<button class="open" aria-label="${x.kind === "song" ? "Play" : "Open"} ${title}, ${esc(x.by)}"></button>${x.kind === "artist" ? "" : `<button class="icon more" aria-label="More for ${title}">${icon("more")}</button><button class="icon play" aria-label="Play ${title}">${icon("play")}</button>`}</div><div class="name cut">${title}</div><div class="by soft cut">${esc(x.by)}</div></div>`; };
+const asGrid = items => { const g = lists.push(items) - 1; return `<div class="grid">${items.map((x, n) => card(x, g, n)).join("")}</div>`; };
+const asStrip = items => { const g = lists.push(items) - 1; return `<div class="strip">${items.map((x, n) => card(x, g, n)).join("")}</div>`; };
+const bind = root => all(".item", root).forEach(el => { el.list = lists[el.dataset.g]; el.music = el.list[el.dataset.n]; }) || (lists = []);
+const groups = found => found.filter(([, items]) => items.length).map(([title, items]) => `<h2>${title}</h2>${asLines(items)}`).join("");
+function touch(e) {
+  const b = e.target.closest("button"), it = b?.closest(".item"); if (!it) return;
+  const x = it.music;
+  if (b.matches(".tick") || chosen.size && x.kind === "song" && b.matches(".open")) choose(it, e.shiftKey);
+  else if (b.matches(".heart")) love(x);
+  else if (b.matches(".more")) { e.stopPropagation(); const r = b.getBoundingClientRect(); menu(actions(x, it), r.right - 220, r.bottom + 8); }
+  else if (b.matches(".play")) play(x.kind === "song" ? [x] : x.songs, 0);
+  else if (x.kind !== "song") open(x.kind, x);
+  else if (e.ctrlKey || e.metaKey || e.shiftKey) choose(it, e.shiftKey);
+  else { const all = it.list.filter(s => s.kind === "song"); play(all, all.indexOf(x)); }
+}
+const rightClick = e => { const it = e.target.closest(".item"); if (it) { e.preventDefault(); menu(actions(it.music, it), e.clientX, e.clientY); } };
+const songsOf = x => x.kind === "song" ? [source(x)] : x.songs;
+const actions = (x, el) => [["Play", () => play(songsOf(x), 0)], x.kind !== "song" && ["Shuffle", () => play(songsOf(x), -1)], ["Play next", () => add(songsOf(x), true)], ["Add to queue", () => add(songsOf(x))],
+  [loved(x) ? "Remove from favorites" : "Add to favorites", () => love(x)], x.album && ["Go to album", () => open("album", x.album)], (x.album || x.kind === "album") && ["Go to artist", () => open("artist", artistOf(x))],
+  x.kind === "song" && el?.closest("#page") && ["Select", () => choose(el)]].filter(Boolean);
+const artistOf = x => artists.find(a => a.name === x.by);
+function love(x) {
+  x = source(x); faves.has(x) ? faves.delete(x) : faves.add(x);
+  all("#page .item").filter(el => el.music === x).forEach(el => { const h = el.querySelector(".heart"); if (h) { const had = h === document.activeElement; h.outerHTML = heart(x); if (had) el.querySelector(".heart").focus(); } });
+  const big = $("page").querySelector(".go .heart"); if (big && here.x === x) big.outerHTML = heart(x);
+  modes(); say(faves.has(x) ? `Added to favorites: ${x.name}` : `Removed from favorites: ${x.name}`);
+}
+
+/* ---- Selecting several songs ---- */
+let chosen = new Set(), lastChosen = null;
+function choose(el, through) {
+  const inList = all("#page .line").filter(o => o.list === el.list && o.music.kind === "song"), a = inList.indexOf(lastChosen), b = inList.indexOf(el);
+  if (through && a >= 0) inList.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(o => chosen.add(o)); else chosen.has(el) ? chosen.delete(el) : chosen.add(el);
+  lastChosen = el; drawChosen();
+}
+function drawChosen() {
+  all("#page .line").forEach(el => { el.classList.toggle("chosen", chosen.has(el)); el.querySelector(".tick")?.setAttribute("aria-checked", chosen.has(el)); });
+  document.body.classList.toggle("choosing", !!chosen.size); $("chosen").hidden = !chosen.size;
+  $("chosen").innerHTML = `<span class="name">${chosen.size} selected</span><button class="btn" data-do="play">Play</button><button class="btn" data-do="next">Play next</button><button class="btn" data-do="add">Add to queue</button><button class="icon" data-do="none" aria-label="Clear the selection">${icon("close")}</button>`;
+}
+const unchoose = () => { chosen.clear(); lastChosen = null; drawChosen(); };
+$("chosen").onclick = e => { const d = e.target.closest("[data-do]")?.dataset.do; if (!d) return; const s = all("#page .line.chosen").map(el => el.music); unchoose(); d === "play" ? play(s, 0) : d !== "none" && add(s, d === "next"); };
+
+/* ---- Pages. The browser's Back button works, and returns to the same place. ---- */
+let here = { v: "home" }, tab = "albums", genre = "", sort = "name", term = "";
+const remember = () => { trail[spot].y = scrollY; };
+// Music can't be put in the browser's history, so it holds only a position in this trail.
+let trail = [{ v: "home", y: 0 }], spot = 0;
+function open(v, x) {
+  if (document.body.classList.contains("full")) return leaveFull(() => open(v, x));
+  remember(); trail.length = spot + 1; trail.push({ v, x, y: 0 }); spot++; history.pushState({ spot }, ""); visit();
+}
+function visit() {
+  here = trail[spot]; unchoose(); $("homeView").hidden = here.v !== "home"; $("page").hidden = here.v === "home"; $("page").classList.remove("lettered");
+  if (here.v === "library") drawLibrary(); else if (here.v === "search") drawSearch(); else if (here.v === "settings") drawSettings(); else if (here.v !== "home") drawDetail(here.x); else drawRows();
+  listening = null; const at = ["home", "search", "settings"].includes(here.v) ? here.v : "library"; all("#nav button").forEach(b => b.dataset.v === at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  dress(); mark(); drops(); scrollTo(0, here.y || 0);
+}
+addEventListener("popstate", e => {
+  if (state !== "home") return;
+  if (document.body.classList.contains("full") && !e.state?.full) { full(false); if (after) { const f = after; after = null; return f(); } }
+  if (e.state?.full && playing) return full(true);
+  const to = clamp(e.state?.spot ?? 0, 0, trail.length - 1); if (to !== spot) { remember(); spot = to; visit(); }
+});
+let after = null; const leaveFull = then => { after = then || null; history.back(); };
+all("#nav button").forEach(b => b.onclick = () => b.matches("[aria-current]") && here.v === b.dataset.v ? scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" }) : open(b.dataset.v));
+
+const kinds = { albums, artists, songs, playlists }, sorts = { name: "Name", by: "Artist", year: "Newest first" };
+const bare = t => t.replace(/^(the|a|an) /i, ""), letterOf = x => { const c = bare(sort === "by" && x.album ? x.by : sort === "by" && x.kind === "album" ? x.by : x.name)[0].toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; };
+function drawLibrary() {
+  const fixed = tab === "favorites" || tab === "playlists", sorted = tab === "albums" || tab === "songs", grid = settings.library === "grid";
+  let items = fixed && tab === "favorites" ? [] : [...kinds[tab]];
+  if (sorted && genre) items = items.filter(x => x.genre === genre);
+  const byName = (a, b) => bare(a.name).localeCompare(bare(b.name));
+  items.sort(!sorted || sort === "name" ? byName : sort === "by" ? (a, b) => bare(a.by).localeCompare(bare(b.by)) || byName(a, b) : (a, b) => b.year - a.year || byName(a, b));
+  const lettered = !fixed && !(sorted && sort === "year"), has = new Set(lettered ? items.map(x => sorted ? letterOf(x) : bare(x.name)[0].toUpperCase()) : []);
+  const mine = k => [...faves].filter(x => x.kind === k), body = tab === "favorites"
+    ? groups([["Artists", mine("artist")], ["Albums", mine("album")], ["Playlists", mine("playlist")], ["Songs", mine("song")]]) || `<p class="soft nothing">No favorites yet. Mark music with the heart and it shows up here.</p>`
+    : grid ? asGrid(items) : asLines(items);
+  $("page").classList.toggle("lettered", lettered);
+  $("page").innerHTML = `<div class="between"><h1>Library</h1><div class="tools">${sorted ? `<button class="btn clear" id="genre" aria-haspopup="menu">${genre || "All genres"}${icon("down")}</button><button class="btn clear" id="sort" aria-haspopup="menu">${sorts[sort]}${icon("down")}</button>` : ""}
+    ${tab === "favorites" ? "" : `<button class="icon" data-look="list" aria-pressed="${!grid}" aria-label="List" title="List">${icon("list")}</button><button class="icon" data-look="grid" aria-pressed="${grid}" aria-label="Covers" title="Covers">${icon("grid")}</button>`}</div></div>
+    <div class="glass capsule tabs" id="kinds" data-lens="lensKinds" role="group" aria-label="Show"><i class="drop"></i>${["albums", "artists", "songs", "playlists", "favorites"].map(k => `<button data-kind="${k}" aria-pressed="${k === tab}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>
+    ${tab === "favorites" ? "" : `<p class="soft by" style="margin-bottom:12px">${plural(items.length, tab.slice(0, -1))}</p>`}${body}
+    ${lettered ? `<nav id="rail" aria-label="Jump to a letter">${[..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(c => `<button data-letter="${c}" ${has.has(c) || c === "#" ? "" : "disabled"} aria-label="${c === "#" ? "Top" : c}">${c}</button>`).join("")}</nav>` : ""}`;
+  bind($("page"));
+}
+const relist = focus => { unchoose(); drawLibrary(); dress(); mark(); drops(); if (focus) $("page").querySelector(focus)?.focus(); };
+function drawDetail(x) {
+  const total = Math.round(x.songs.reduce((a, s) => a + s.time, 0) / 60), artist = x.kind === "album" && artistOf(x), others = artist ? artist.albums.filter(a => a !== x) : [];
+  $("page").innerHTML = `<div class="lede"><div class="pic ${x.kind === "artist" ? "round" : ""}">${picture(x.art)}</div><div class="words"><div class="soft">${x.kind[0].toUpperCase() + x.kind.slice(1)}</div><h1>${esc(x.name)}</h1>
+    <p>${artist ? `<button class="link" id="toArtist">${esc(x.by)}</button> <span class="soft">· ${x.year} · ${x.genre} · ` : `<span class="soft">${x.kind === "artist" ? x.by + " · " : ""}`}${plural(x.songs.length, "song")}, ${total > 90 ? `${Math.floor(total / 60)} hr ${total % 60} min` : `${total} min`}</span></p>
+    <div class="go"><button class="btn main" data-go="play">${icon("play")}Play</button><button class="btn clear" data-go="shuffle">${icon("shuffle")}Shuffle</button>${heart(x)}<button class="icon" data-go="more" aria-label="More">${icon("more")}</button></div></div></div>
+    ${x.kind === "artist" ? `<h2>Albums</h2>${asGrid(x.albums)}` : asLines(x.songs, x.kind === "album")}${others.length ? `<h2>More by ${esc(x.by)}</h2>${asStrip(others)}` : ""}`;
+  bind($("page"));
+}
+function drawSearch() {
+  $("page").innerHTML = `<h1 style="position:absolute;opacity:0;pointer-events:none">Search</h1><label class="glass capsule" id="find" data-lens="lensFind">${icon("search")}<input type="search" id="term" placeholder="Artists, albums, songs and playlists" aria-label="Search" autocomplete="off" spellcheck="false" value="${esc(term)}"><button class="icon" id="clear" aria-label="Clear" ${term ? "" : "hidden"}>${icon("close")}</button></label><div id="found" aria-live="polite"></div>`;
+  drawFound(); $("term").focus({ preventScroll: true });
+}
+function drawFound() {
+  const t = term.trim().toLowerCase(), hit = (list, n) => list.filter(x => x.name.toLowerCase().includes(t)).slice(0, n);
+  $("found").innerHTML = t ? groups([["Artists", hit(artists, 4)], ["Albums", hit(albums, 6)], ["Songs", hit(songs, 12)], ["Playlists", hit(playlists, 4)]]) || `<p class="soft nothing">Nothing matches “${esc(term.trim())}”.</p>`
+    : `<h2>Browse by genre</h2><div class="genres">${[...new Set(albums.map(a => a.genre))].map(g => { const c = covers[albums.find(a => a.genre === g).art][0].map(h => `rgb(${dim(rgb(h)).map(Math.round)})`); return `<button data-genre="${g}" style="background:linear-gradient(140deg, ${c.join()})">${g}</button>`; }).join("")}</div>`;
+  bind($("page")); mark();
+}
+$("page").oninput = e => { if (here.v === "settings") return slide(e); if (e.target.id === "term") { term = e.target.value; $("clear").hidden = !term; unchoose(); drawFound(); } };
+$("page").onclick = e => {
+  if (here.v === "settings") return pref(e, $("page"));
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, below = list => { e.stopPropagation(); const r = b.getBoundingClientRect(); menu(list, r.left, r.bottom + 8); };
+  if (d.kind) { tab = d.kind; relist(`[data-kind=${tab}]`); }
+  else if (d.look) { settings.library = d.look; apply(); relist(`[data-look=${d.look}]`); }
+  else if (b.id === "genre") below(["", ...new Set(albums.map(a => a.genre))].map(g => [g || "All genres", () => { genre = g; relist("#genre"); }]));
+  else if (b.id === "sort") below(Object.keys(sorts).map(k => [sorts[k], () => { sort = k; relist("#sort"); }]));
+  else if (d.letter) { const el = d.letter === "#" ? null : all("#page .item").find(o => (tab === "artists" ? bare(o.music.name)[0].toUpperCase() : letterOf(o.music)) === d.letter); el ? el.scrollIntoView() : scrollTo(0, 0); }
+  else if (d.genre) { genre = d.genre; tab = "albums"; open("library"); }
+  else if (b.id === "clear") { term = ""; $("term").value = ""; b.hidden = true; drawFound(); $("term").focus(); }
+  else if (b.id === "toArtist") open("artist", artistOf(here.x));
+  else if (d.go === "play") play(here.x.songs, 0); else if (d.go === "shuffle") play(here.x.songs, -1); else if (d.go === "more") below(actions(here.x).slice(2));
+  else if (b.matches(".heart") && !b.closest(".item")) love(here.x);
+  else touch(e);
+};
+$("page").oncontextmenu = rightClick;
+
+/* ---- Full player ---- */
+let volume = 80, muted = false, base = null, repeat = "off", scrolledAt = 0;
+const phone = matchMedia("(max-width: 760px)");
+function full(on) {
+  document.body.classList.toggle("full", on); $("full").hidden = !on; customize(false); $("menu").hidden = true;
+  if (on) { $("full").classList.remove("opening"); $("full").offsetWidth; $("full").classList.add("opening"); parts(); drawFull(); lenses(); $("bigToggle").focus({ preventScroll: true }); } else { drops(); $("toPlayer").focus({ preventScroll: true }); }
+  dance();
+}
+const enterFull = () => { remember(); history.pushState({ spot, full: true }, ""); full(true); };
+$("toPlayer").onclick = $("expand").onclick = enterFull; $("closeFull").onclick = () => leaveFull();
+// Wide screens show any of the three together; phones show one at a time.
+let only = "cover"; const showing = p => phone.matches ? only === p : settings.parts[p];
+function parts() {
+  all("#parts button").forEach(b => b.setAttribute("aria-pressed", showing(b.dataset.part)));
+  $("sleeve").hidden = !showing("cover"); $("words").hidden = !showing("words"); $("line").hidden = !showing("queue"); $("mini").hidden = !phone.matches && showing("cover");
+  $("full").classList.toggle("ring", settings.viz === "ring"); $("full").classList.toggle("sing", !phone.matches && !showing("cover")); const name = settings.viz[0].toUpperCase() + settings.viz.slice(1);
+  $("vizButton").setAttribute("aria-label", "Visualizer: " + name); $("vizButton").title = "Visualizer: " + name; follow(true); lenses();
+}
+$("parts").onclick = e => { const p = e.target.dataset.part; if (!p) return; if (phone.matches) only = p; else settings.parts[p] = !settings.parts[p]; apply(); parts(); if (p === "queue") toNow(); dance(); };
+const looks = ["off", "bars", "ring", "glow"];
+$("vizButton").onclick = () => { settings.viz = looks[(looks.indexOf(settings.viz) + 1) % 4]; apply(); parts(); say($("vizButton").title); dance(); };
+$("fullCustom").onclick = () => customize($("custom").hidden, $("fullCustom"));
+const toNow = () => { const li = $("queue").querySelector(".now"); if (li) $("queue").scrollTop = li.offsetTop - $("queue").offsetTop - 60; };
+function drawFull() {
+  if (!playing) return;
+  $("bigCover").src = covers[playing.art][1]; $("bigName").textContent = $("miniName").textContent = playing.name; $("bigBy").textContent = `${playing.by} · ${playing.album.name}`; $("miniBy").textContent = playing.by;
+  const n = verses.length, none = playing.name === "Chalk Lines";
+  $("words").innerHTML = none ? `<p class="soft nothing">No lyrics for this song.</p>` : `<div class="space"></div>${verses.map((t, i) => `<button data-from="${Math.round(8 + i * (playing.time - 24) / n)}">${t || "♪"}</button>`).join("")}<div class="space"></div>`;
+  scrolledAt = 0; drawQueue(); toNow(); modes(); tick(); follow(true);
+}
+function follow(jump) {
+  if ($("full").hidden || $("words").hidden) return;
+  const lines = all("#words button"), now = lines.findLast(b => b.dataset.from <= at), target = now || lines[0];
+  if (!jump && now?.hasAttribute("aria-current")) return;
+  lines.forEach(b => b === now ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"));
+  // Someone reading ahead isn't pulled back until they have stopped for a moment.
+  if (target && (jump || Date.now() - scrolledAt > 4000)) $("words").scrollTo({ top: target.offsetTop - $("words").offsetTop - $("words").clientHeight / 2 + target.offsetHeight / 2, behavior: jump || still() ? "auto" : "smooth" });
+}
+for (const t of ["wheel", "touchmove"]) $("words").addEventListener(t, () => scrolledAt = Date.now(), { passive: true });
+$("words").onclick = e => { const b = e.target.closest("button"); if (b) { at = +b.dataset.from; scrolledAt = 0; tick(); } };
+function drawQueue() {
+  $("count").textContent = `Queue · ${plural(queue.length, "song")}`;
+  $("queue").innerHTML = queue.map((s, i) => `<li data-i="${i}" class="${i === place ? "now" : i < place ? "gone" : ""}"><button class="open" aria-label="Play ${esc(s.name)}, ${esc(s.by)}" ${i === place ? 'aria-current="true"' : ""}></button><div class="pic">${picture(s.art)}${beat}</div><div class="text"><div class="name cut">${esc(s.name)}</div><div class="by soft cut">${esc(s.by)}</div></div><button class="icon more-q" aria-label="More for ${esc(s.name)}">${icon("more")}</button><span class="icon grip" title="Drag to move">${icon("grip")}</span></li>`).join("");
+}
+const requeue = () => { place = queue.indexOf(playing); const y = $("queue").scrollTop; drawQueue(); $("queue").scrollTop = y; };
+const shift = (a, b) => { queue.splice(b, 0, ...queue.splice(a, 1)); requeue(); $("queue").children[b]?.querySelector(".more-q").focus(); };
+function queueMenu(i, x, y) {
+  const s = queue[i];
+  menu([["Play", () => { place = i; at = 0; paused = false; show(); }], i > 0 && ["Move up", () => shift(i, i - 1)], i < queue.length - 1 && ["Move down", () => shift(i, i + 1)], [loved(s) ? "Remove from favorites" : "Add to favorites", () => love(s)], ["Go to album", () => open("album", s.album)],
+    i !== place && ["Remove from queue", () => { queue.splice(i, 1); requeue(); }]].filter(Boolean), x, y);
+}
+$("queue").onclick = e => { const li = e.target.closest("li"); if (!li) return; const i = +li.dataset.i, more = e.target.closest(".more-q"); if (more) { e.stopPropagation(); const r = more.getBoundingClientRect(); queueMenu(i, r.right - 220, r.bottom + 6); } else if (e.target.closest(".open")) { place = i; at = 0; paused = false; show(); } };
+$("queue").oncontextmenu = e => { const li = e.target.closest("li"); if (li) { e.preventDefault(); queueMenu(+li.dataset.i, e.clientX, e.clientY); } };
+// Dragging works with a mouse or a finger. The held row stays put in the page and the others step past it.
+let dragged = null;
+$("queue").addEventListener("pointerdown", e => { if (e.target.closest(".grip")) { e.preventDefault(); dragged = e.target.closest("li"); dragged.classList.add("lift"); } });
+document.addEventListener("pointermove", e => {
+  if (!dragged) return; const box = $("queue").getBoundingClientRect(); if (e.clientY < box.top + 30) $("queue").scrollTop -= 8; if (e.clientY > box.bottom - 30) $("queue").scrollTop += 8;
+  const middle = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; }; let next;
+  while ((next = dragged.previousElementSibling) && e.clientY < middle(next)) dragged.after(next);
+  while ((next = dragged.nextElementSibling) && e.clientY > middle(next)) dragged.before(next);
+});
+for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => { if (!dragged) return; queue = all("#queue li").map(li => queue[li.dataset.i]); dragged = null; requeue(); });
+$("similar").onclick = () => { const has = new Set(queue.map(source)), more = songs.filter(s => !has.has(s) && s.genre === playing.genre).concat(songs.filter(s => !has.has(s) && s.genre !== playing.genre)).slice(0, +settings.similar); if (!more.length) return say("No more similar songs to add"); queue.push(...more.map(copy)); requeue(); say(`Added ${plural(more.length, "similar song")}`); };
+$("saveQueue").onclick = () => { const n = playlists.filter(p => p.name.startsWith("Saved queue")).length, name = "Saved queue" + (n ? ` ${n + 1}` : ""); playlists.push({ kind: "playlist", name, by: plural(queue.length, "song"), art: playing.art, songs: queue.map(source) }); if (here.v === "home") drawRows(); say(`Saved as the playlist “${name}”`); };
+function modes() {
+  if (!playing) return; const set = (id, i, label, on) => { const b = $(id); b.innerHTML = icon(i); b.title = label; b.setAttribute("aria-label", label); if (on !== undefined) b.setAttribute("aria-pressed", on); };
+  set("heart", loved(playing) ? "heart" : "heartOff", "Favorite", loved(playing)); set("shuffle", "shuffle", base ? "Shuffle on" : "Shuffle off", !!base);
+  set("repeat", "repeat", { off: "Repeat off", all: "Repeat the queue", one: "Repeat this song" }[repeat], repeat !== "off"); $("repeat").classList.toggle("one", repeat === "one"); set("mute", muted || !volume ? "mute" : "sound", muted ? "Unmute" : "Mute");
+  $("volume").value = muted ? 0 : volume; fill($("volume"));
+}
+$("heart").onclick = () => love(playing); $("bigPrev").onclick = () => skip(-1); $("bigNext").onclick = () => skip(1); $("bigToggle").onclick = () => $("toggle").click(); $("bigSeek").oninput = e => { at = +e.target.value; tick(); };
+$("repeat").onclick = () => { repeat = { off: "all", all: "one", one: "off" }[repeat]; modes(); }; $("mute").onclick = () => { muted = !muted; modes(); }; $("volume").oninput = e => { volume = +e.target.value; muted = false; modes(); };
+const mix = list => { list = [...list]; for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+$("shuffle").onclick = () => {
+  if (base) { const still = new Set(queue), old = new Set(base); queue = [...base.filter(s => still.has(s)), ...queue.filter(s => !old.has(s))]; base = null; } else { base = [...queue]; queue = [playing, ...mix(queue.filter(s => s !== playing))]; }
+  place = queue.indexOf(playing); drawQueue(); toNow(); modes();
+};
+
+/* The visualizer: invented levels here; the real one reads the sound. It rests when paused and stops when unseen. */
+const levels = new Float32Array(96); let dancing = false, danced = 0;
+function dance() { if (!dancing) { dancing = true; requestAnimationFrame(step); } }
+function step(now) {
+  // The same drawing serves the player and the small preview in Settings.
+  const inFull = !$("full").hidden, c = inFull ? $("viz") : $("vizPreview"); if (!c) { dancing = false; return; }
+  const g = c.getContext("2d"), w = inFull ? innerWidth : c.clientWidth, h = inFull ? innerHeight : c.clientHeight, n = settings.bands, rest = inFull && paused;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  g.clearRect(0, 0, w, h); if (settings.viz === "off" || still() || document.hidden) { dancing = false; return; }
+  const t = now / 1000, kick = Math.exp(-(t * 1.9 % 1) * 4.5), pace = Math.min(1, (now - danced) / 90); danced = now; let sum = 0;
+  for (let i = 0; i < n; i++) { const k = i / n * 56, aim = rest ? 0 : clamp(((.16 + .8 * Math.abs(Math.sin(k * .63 + t * 2.3) * Math.cos(k * .29 - t * 1.4))) * (1 - k / 90) + (k < 9 ? kick * .45 : 0)) * settings.sense / 100, 0, 1); levels[i] += (aim - levels[i]) * (aim > levels[i] ? pace : pace * .4); sum += levels[i]; }
+  const [a, b] = covers[shown][0], faint = inFull && showing("words") ? .3 : .6, ink = settings.vizColor === "white" ? [255, 255, 255] : settings.vizColor === "accent" ? accentNow() : readable(a);
+  if (settings.viz === "glow") { const bass = (levels[0] + levels[2] + levels[4]) / 3, tint = settings.vizColor === "cover" ? [a, b].map(rgb) : [ink, ink]; [[0, h, tint[0]], [w, h * .2, tint[1]]].forEach(([x, y, k]) => { const r = Math.max(w, h) * (.35 + bass * .3), s = g.createRadialGradient(x, y, 0, x, y, r), q = dim(k).map(Math.round); s.addColorStop(0, `rgba(${q},${.25 + bass * .6})`); s.addColorStop(1, `rgba(${q},0)`); g.fillStyle = s; g.fillRect(0, 0, w, h); }); }
+  else if (settings.viz === "bars") { const side = inFull ? parseFloat(getComputedStyle($("full")).paddingLeft) : 22, foot = inFull ? $("deck").offsetTop - 6 : h - 18, high = inFull ? h * .2 : h * .72, wide = (w - side * 2) / n; g.fillStyle = `rgba(${ink},${faint * (inFull ? .7 : 1.3)})`; g.beginPath(); for (let i = 0; i < n; i++) { const tall = Math.max(3, levels[i] * high); g.roundRect(side + i * wide + wide * .2, foot - tall, wide * .6, tall, Math.min(4, wide * .3)); } g.fill(); }
+  else { const own = !inFull || showing("cover"), box = inFull ? (own ? $("sleeve").querySelector(".pic") : $("stage")).getBoundingClientRect() : { left: 0, top: 0, width: w, height: h }, x = box.left + box.width / 2, y = box.top + box.height / 2, r = !inFull ? h * .3 : own ? box.width / 2 + 10 : box.height * .28; g.strokeStyle = `rgba(${ink},${own ? .75 : .2})`; g.lineWidth = Math.max(1.5, r * 3.4 / n / 2); g.lineCap = "round"; g.beginPath(); for (let i = 0; i < n * 2; i++) { const l = levels[i < n ? i : n * 2 - 1 - i], q = i / n * Math.PI - Math.PI / 2, o = r + 3 + l * r * .28; g.moveTo(x + Math.cos(q) * r, y + Math.sin(q) * r); g.lineTo(x + Math.cos(q) * o, y + Math.sin(q) * o); } g.stroke(); }
+  if (rest && sum < .05) dancing = false; else requestAnimationFrame(step);
+}
+document.addEventListener("visibilitychange", dance); phone.addEventListener("change", () => { if (!$("full").hidden) parts(); });
+
+/* ---- Customize ---- */
+const note = text => text ? `<small>${text}</small>` : "";
+const tabs = (key, label, list, about) => `<div class="set"><div>${label}${note(about)}</div><div class="tabs" role="group" aria-label="${label}"><i class="drop"></i>${list.map(([v, t]) => `<button data-set="${key}" data-value="${v}" aria-pressed="${settings[key] === v}">${t}</button>`).join("")}</div></div>`;
+const amounts = { cross: v => v ? plural(v, "second") : "Off", bands: v => v };
+const range = (key, label, min, max, step, a, b, about) => `<div class="set"><div>${label}${amounts[key] ? `<output data-amount="${key}">${amounts[key](settings[key])}</output>` : ""}${note(about)}</div><input type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${settings[key]}" aria-label="${label}"><div class="ends soft"><span>${a}</span><span>${b}</span></div></div>`;
+const dots = (key, label, list, about, extra = "") => `<div class="set"><div>${label}${note(about)}</div><div class="dots">${list.map(([v, t, bg]) => `<button data-set="${key}" data-value="${v}" title="${t}" aria-label="${t}" aria-pressed="${settings[key] === v}" style="background:${bg}"></button>`).join("")}${extra}</div></div>`;
+const flip = (key, label, about) => `<div class="set flip"><div>${label}${note(about)}</div><button class="switch" role="switch" data-flip="${key}" aria-checked="${settings[key]}" aria-label="${label}"></button></div>`;
+const pour = c => `linear-gradient(140deg, ${c.join()})`;
+const accents = [["#ffffff", "White", "#fff"], ["#8fd0ff", "Sky", "#8fd0ff"], ["#c9b0ff", "Lilac", "#c9b0ff"], ["#ffabc9", "Rose", "#ffabc9"], ["#ffd08a", "Honey", "#ffd08a"], ["#92f2c8", "Mint", "#92f2c8"]], rainbow = "conic-gradient(#ff5d94, #ffb26b, #3fe0a0, #5fa8ff, #8f6bff, #ff5d94)";
+let photo = null;
+function lookOptions() {
+  const own = settings.accent !== "cover" && !accents.some(a => a[0] === settings.accent);
+  return tabs("glass", "Glass", [["liquid", "Liquid"], ["blur", "Soft"], ["solid", "Solid"]], "Remembered for this browser only. Solid is the lightest for slow devices.")
+    + (settings.glass === "liquid" && !bends ? `<p class="warn">This browser can't bend light, so Liquid looks like Soft.</p>` : "")
+    + (settings.glass === "solid" ? "" : range("frost", "Frosting", 0, 100, 5, "Clear", "Frosted"))
+    + dots("color", "Background", [["cover", "From the cover", rainbow], ["aurora", "Aurora", pour(scenes.aurora)], ["sea", "Sea", pour(scenes.sea)], ["ember", "Ember", pour(scenes.ember)], ["night", "Night", pour(scenes.night)]], "Pictures and bright colors are darkened so that text stays readable.",
+      `<button class="shot" data-do="picture" title="Your own picture" aria-label="Your own picture" aria-pressed="${settings.color === "picture"}" style="background:${photo ? `url(${photo})` : "rgba(255,255,255,.16)"}">${photo ? "" : icon("photo")}</button>`)
+    + dots("accent", "Accent", [...accents, ["cover", "From the cover", rainbow]], "For the current song, lyric and seek bar.", `<label class="any ${own ? "on" : ""}" title="Your own color">${icon("plus")}<input type="color" data-color="accent" aria-label="Your own color" value="${own ? settings.accent : "#ff7a45"}"></label>`)
+    + range("round", "Corners", 25, 115, 5, "Crisp", "Round") + range("text", "Text size", 90, 130, 5, "Small", "Large") + tabs("space", "Spacing", [["roomy", "Roomy"], ["compact", "Compact"]]) + tabs("motion", "Motion", [["full", "Full"], ["less", "Reduced"]], "Reduced also turns the visualizer off.");
+}
+const rowOptions = () => `<div class="set wide"><div>Home rows${note("Drag to reorder, or use the arrows.")}</div><ul class="order">${settings.rows.map(([id, on], i) => { const t = esc(rowOf(id).title); return `<li draggable="true" data-i="${i}" class="${on ? "" : "off"}"><span>${t}</span>${id.includes(":") ? `<button class="icon" data-cut aria-label="Remove ${t}">${icon("close")}</button>` : ""}<button class="icon" data-move="-1" aria-label="Move ${t} up" ${i ? "" : "disabled"}>${icon("up")}</button><button class="icon" data-move="1" aria-label="Move ${t} down" ${i < settings.rows.length - 1 ? "" : "disabled"}>${icon("down")}</button><button class="switch" data-on role="switch" aria-checked="${!!on}" aria-label="Show ${t}"></button></li>`; }).join("")}</ul></div>`;
+const settle = root => { all("input[type=range]", root).forEach(fill); all(".tabs", root).forEach(t => drop(t)); };
+function drawOptions() {
+  $("options").innerHTML = lookOptions() + range("cover", "Cover size", 140, 280, 10, "Small", "Large") + rowOptions() + `<button class="btn clear" data-do="all">All settings</button>`; settle($("options"));
+}
+
+/* ---- Settings. Customize holds the look and home rows, over any page; this page holds everything. ---- */
+const sections = { account: "Account", look: "Look", layout: "Home and library", playback: "Playback", visualizer: "Visualizer", keys: "Shortcuts" };
+let section = "account", listening = null;
+// A theme leaves out the glass level, text size and motion: those suit a device or a person, not a style.
+const themed = ["frost", "color", "accent", "round", "space"], lookNow = () => Object.fromEntries(themed.map(k => [k, settings[k]]));
+const readyMade = [["Original", 10, "cover", "#ffffff", 100], ["Nebula", 25, "aurora", "#c9b0ff", 115], ["Harbor", 10, "sea", "#92f2c8", 100], ["Campfire", 45, "ember", "#ffd08a", 85], ["After dark", 70, "night", "#8fd0ff", 45]].map(([name, frost, color, accent, round]) => ({ name, look: { frost, color, accent, round, space: "roomy" } }));
+const themeCard = ({ name, look }, id, own) => `<div><button class="look" data-theme="${id}" aria-pressed="${themed.every(k => look[k] === settings[k])}"><i style="background:${pour(scenes[look.color] || covers[shown][0])};--r:${look.round * .16}px;--a:${look.accent === "cover" ? "#fff" : look.accent}"></i>${esc(name)}</button>${own ? `<button class="icon" data-untheme="${id}" aria-label="Delete ${esc(name)}">${icon("close")}</button>` : ""}</div>`;
+const keyName = k => ({ " ": "Space", ArrowRight: "→", ArrowLeft: "←", ArrowUp: "↑", ArrowDown: "↓" })[k] || (k.length === 1 ? k.toUpperCase() : k);
+const pages = {
+  account: () => `<h2>Account</h2><div class="box"><div class="who"><b>M</b><div><div class="name">Maya</div><div class="soft by">Living room · 192.168.1.20</div></div><button class="btn clear" data-do="out">Sign out</button></div></div>
+    <h2>Your settings</h2><p class="soft">Changes are saved as you make them. They belong to your account on this server, so they follow you to other browsers.</p><div class="box"><div class="set"><div>Reset everything${note("Brings back the original look, layout, playback and shortcuts. Saved themes are kept.")}</div><button class="btn clear" data-do="reset" aria-haspopup="menu">Reset…</button></div></div>`,
+  look: () => `<h2>Themes</h2><p class="soft">A theme sets the background, accent, frosting, corners and spacing.</p><div class="themes">${readyMade.map((x, i) => themeCard(x, "r" + i)).join("")}${settings.themes.map((x, i) => themeCard(x, "o" + i, true)).join("")}</div>
+    <div class="actions"><input class="field" id="themeName" maxlength="30" placeholder="Name this look" aria-label="Name for the current look" autocomplete="off"><button class="btn clear" data-do="save">Save theme</button><button class="btn clear" data-do="export">Export</button><button class="btn clear" data-do="import">Import</button></div>
+    <h2>Details</h2><div class="box">${lookOptions()}</div>`,
+  layout: () => `<h2>Home</h2><div class="box">${tabs("banner", "Banner", [["favorites", "Favorites"], ["added", "New"], ["off", "Hidden"]], "What the large banner picks songs from.")}${rowOptions()}<div class="set"><div>Add a row${note("From one of your playlists or a genre.")}</div><button class="btn clear" data-do="row" aria-haspopup="menu">${icon("plus")}Add a row</button></div></div>
+    <h2>Library</h2><div class="box">${tabs("library", "Show music as", [["list", "List"], ["grid", "Covers"]])}${range("cover", "Cover size", 140, 280, 10, "Small", "Large", "On the home page and in the library.")}</div>`,
+  playback: () => `<h2>Sound</h2><div class="box">${tabs("level", "Volume levelling", [["auto", "Automatic"], ["song", "Song"], ["album", "Album"], ["off", "Off"]], "Keeps quiet and loud music at a similar volume. Automatic goes by album when one plays in order.")}${range("cross", "Crossfade", 0, 12, 1, "Off", "12 seconds", "Songs that follow each other on an album are never faded.")}${flip("gapless", "Exact gapless", "Removes the last trace of a gap between album songs. Uses about 90 MB more memory per song.")}</div>
+    <h2>Streaming</h2><div class="box">${tabs("quality", "Highest quality (kbps)", [["original", "Original"], ["320", "320"], ["192", "192"], ["128", "128"]], settings.quality === "original" ? "Files play as they are, and are converted only if this browser can't play them." : `Anything above ${settings.quality} kbps is converted by Jellyfin, which uses less data.`)}${tabs("similar", "Similar songs to add", [["10", "10"], ["20", "20"], ["30", "30"], ["50", "50"]], "How many each press of Add similar puts in the queue.")}</div>`,
+  visualizer: () => `<h2>Visualizer</h2><p class="soft">Moves with the music in the player. This preview uses invented sound.</p><div class="box">${still() ? `<p class="warn" style="padding:16px 0">Motion is reduced, so the visualizer stays off.</p>` : `<canvas id="vizPreview" aria-hidden="true"></canvas>`}${tabs("viz", "Style", looks.map(v => [v, v[0].toUpperCase() + v.slice(1)]))}
+    ${settings.viz === "off" ? "" : tabs("vizColor", "Color", [["white", "White"], ["accent", "Accent"], ["cover", "Cover"]]) + range("sense", "Sensitivity", 50, 150, 5, "Calm", "Lively") + (settings.viz === "glow" ? "" : range("bands", "Bars", 16, 96, 8, "Few", "Many"))}</div>`,
+  keys: () => `<h2>Shortcuts</h2><p class="soft">Press a key's button, then the new key. Escape cancels.</p><div class="box ${settings.useKeys ? "" : "off"}">${flip("useKeys", "Use keyboard shortcuts", "Media keys work either way.")}<div class="keyset">${Object.entries(keyActs).map(([id, [label]]) => `<div><span>${label}</span><button data-key="${id}" class="${listening === id ? "waits" : ""}" aria-label="${label}: ${listening === id ? "press a key" : keyName(settings.keys[id])}">${listening === id ? "Press a key…" : esc(keyName(settings.keys[id]))}</button></div>`).join("")}</div><div class="actions" style="padding:16px 0"><button class="btn clear" data-do="keys">Restore the original shortcuts</button></div></div>`,
+};
+function drawSettings() {
+  $("page").innerHTML = `<h1>Settings</h1><div class="prefs"><nav class="parts" aria-label="Settings">${Object.entries(sections).map(([k, t]) => `<button data-section="${k}" ${k === section ? 'aria-current="true"' : ""}>${t}</button>`).join("")}</nav><div>${pages[section]()}</div></div>`;
+  const strip = $("page").querySelector(".parts"), on = strip.querySelector("[aria-current]"); strip.scrollLeft = on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+  settle($("page")); dance();
+}
+const nudge = d => { volume = clamp(volume + d, 0, 100); muted = false; modes(); say(`Volume ${volume}%`); }, seekBy = d => { at = clamp(at + d, 0, playing.time); tick(); };
+// The last item says whether something has to be playing.
+const keyActs = { toggle: ["Play or pause", () => $("toggle").click(), 1], next: ["Next song", () => skip(1), 1], prev: ["Previous song", () => skip(-1), 1], forward: ["Forward 10 seconds", () => seekBy(10), 1], back: ["Back 10 seconds", () => seekBy(-10), 1], louder: ["Volume up", () => nudge(5), 1], quieter: ["Volume down", () => nudge(-5), 1], mute: ["Mute", () => { $("mute").click(); say(muted ? "Muted" : "Sound on"); }, 1],
+  love: ["Favorite this song", () => love(playing), 1], shuffle: ["Shuffle", () => { $("shuffle").click(); say($("shuffle").title); }, 1], repeat: ["Repeat", () => { $("repeat").click(); say($("repeat").title); }, 1], player: ["Open or close the player", () => $("full").hidden ? enterFull() : leaveFull(), 1], search: ["Search", () => open("search")] };
+const plainKey = k => k.length === 1 ? k.toLowerCase() : k;
+function shortcut(e) {
+  if (state !== "home" || !settings.useKeys || e.ctrlKey || e.metaKey || e.altKey || !$("menu").hidden || e.target.closest?.("input") || [" ", "Enter"].includes(e.key) && e.target.closest?.("button")) return;
+  const act = Object.keys(keyActs).find(k => settings.keys[k] === plainKey(e.key)); if (!act || keyActs[act][2] && !playing) return;
+  e.preventDefault(); keyActs[act][1]();
+}
+// While a new key is awaited, it must not also do its old job.
+addEventListener("keydown", e => {
+  if (!listening || ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return; const id = listening; if (e.key !== "Tab") { e.preventDefault(); e.stopPropagation(); }
+  const k = plainKey(e.key), other = Object.keys(keyActs).find(o => o !== id && settings.keys[o] === k);
+  if (e.key !== "Escape" && e.key !== "Tab") { if (["Enter"].includes(k) || e.ctrlKey || e.metaKey || e.altKey) return say("Choose a single key other than Enter"); if (other) return say(`${keyName(k)} is already used for “${keyActs[other][0]}”`); settings.keys[id] = k; }
+  listening = null; redo(`[data-key="${id}"]`, $("page"));
+}, true);
+
+/* Themes as files. An imported one is checked value by value before it is used. */
+function cleanTheme(x) {
+  const l = x?.look, ok = x?.type === "harmonious-theme" && l && typeof x.name === "string" && x.name.trim() && Number.isFinite(l.frost) && Number.isFinite(l.round) && Object.hasOwn(scenes, l.color) && (l.accent === "cover" || /^#[0-9a-f]{6}$/i.test(l.accent)) && ["roomy", "compact"].includes(l.space);
+  return ok ? { name: x.name.trim().slice(0, 30), look: { frost: clamp(l.frost, 0, 100), color: l.color, accent: l.accent, round: clamp(l.round, 25, 115), space: l.space } } : null;
+}
+$("themeFile").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; let x = null; try { x = f.size < 1e5 ? cleanTheme(JSON.parse(await f.text())) : null; } catch {} if (!x) return say("That file isn't a Harmonious theme"); settings.themes.push(x); Object.assign(settings, x.look); redo("", $("page")); say(`Imported “${x.name}”`); };
+$("pictureFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; if (photo) URL.revokeObjectURL(photo); photo = URL.createObjectURL(f); $("backdrop").style.backgroundImage = `url(${photo})`; settings.color = "picture"; redo(""); };
+function saveTheme() {
+  const name = $("themeName").value.trim(); if (!name) { say("Give the theme a name first"); return $("themeName").focus(); }
+  const look = lookNow(); if (look.color === "picture") look.color = "cover"; settings.themes = [...settings.themes.filter(x => x.name !== name), { name, look }]; redo("#themeName", $("page")); say(`Saved “${name}”`);
+}
+function exportTheme() {
+  const look = lookNow(), name = $("themeName").value.trim() || [...settings.themes, ...readyMade].find(x => themed.every(k => x.look[k] === look[k]))?.name || "My theme"; if (look.color === "picture") look.color = "cover";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: "harmonious-theme", version: 1, name, look }, null, 2)], { type: "application/json" })); a.download = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".harmonious.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function apply() {
+  const s = settings, r = document.documentElement.style;
+  r.setProperty("--frost", s.frost * .22 + "px"); r.setProperty("--round", s.round / 100); r.setProperty("--text", s.text / 100);
+  r.setProperty("--cover", Math.round(s.cover * (innerWidth <= 760 ? .78 : 1)) + "px");
+  document.body.classList.toggle("solid", s.glass === "solid"); document.body.classList.toggle("compact", s.space === "compact"); $("backdrop").hidden = s.color !== "picture" || !photo || state !== "home"; document.body.classList.toggle("still", still());
+  try { localStorage.setItem("harmonious-draft-3", JSON.stringify(s)); } catch {}
+  recolor(); wake(); lenses(); drops();
+}
+let opener = $("openCustom");
+function customize(open, by) { const was = !$("custom").hidden; if (open) opener = by || $("openCustom"); $("custom").hidden = !open; opener.setAttribute("aria-expanded", open); if (open) { drawOptions(); $("options").scrollTop = 0; pop($("custom")); $("closeCustom").focus(); } else if (was) opener.focus(); }
+$("openCustom").onclick = () => customize($("custom").hidden); $("closeCustom").onclick = () => customize(false);
+// Redrawing replaces the pressed control, so keyboard focus goes to the one that took its place.
+function redo(again, root) { apply(); if (!$("custom").hidden) drawOptions(); if (here.v === "settings") drawSettings(); if (again) root?.querySelector(again)?.focus({ preventScroll: true }); }
+const moveRow = (a, b) => { settings.rows.splice(b, 0, ...settings.rows.splice(a, 1)); drawRows(); };
+// After a change made in Customize, the page behind it follows.
+const refresh = () => { banner(); drawRows(); if (here.v === "library") relist(); if (!$("full").hidden) parts(); dance(); };
+function pref(e, root) {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, i = +b.closest("li")?.dataset.i, below = list => { e.stopPropagation(); const r = b.getBoundingClientRect(); menu(list, r.left, r.bottom + 8); };
+  if (listening && !d.key) listening = null;
+  if (d.section) { section = d.section; listening = null; drawSettings(); scrollTo(0, 0); root.querySelector(`[data-section=${section}]`).focus({ preventScroll: true }); }
+  else if (d.set) { settings[d.set] = d.value; if (d.set === "banner") banner(); redo(`[data-set="${d.set}"][data-value="${d.value}"]`, root); }
+  else if (d.flip) { settings[d.flip] = !settings[d.flip]; redo(`[data-flip=${d.flip}]`, root); }
+  else if (d.move) { const to = i + +d.move; moveRow(i, to); redo(`[data-i="${to}"] [data-move="${d.move}"]:not(:disabled), [data-i="${to}"] .switch`, root); }
+  else if ("on" in d) { settings.rows[i][1] ^= 1; drawRows(); redo(`[data-i="${i}"] .switch`, root); }
+  else if ("cut" in d) { settings.rows.splice(i, 1); drawRows(); redo(`[data-i="${Math.min(i, settings.rows.length - 1)}"] .switch`, root); }
+  else if (d.theme) { const x = (d.theme[0] === "r" ? readyMade : settings.themes)[d.theme.slice(1)]; Object.assign(settings, x.look); redo(`[data-theme=${d.theme}]`, root); }
+  else if (d.untheme) { const [x] = settings.themes.splice(d.untheme.slice(1), 1); redo("#themeName", root); say(`Deleted “${x.name}”`); }
+  else if (d.key) { listening = listening === d.key ? null : d.key; drawSettings(); root.querySelector(`[data-key=${d.key}]`).focus({ preventScroll: true }); }
+  else if (d.do === "picture") $("pictureFile").click(); else if (d.do === "import") $("themeFile").click(); else if (d.do === "save") saveTheme(); else if (d.do === "export") exportTheme(); else if (d.do === "out") go("server");
+  else if (d.do === "all") { customize(false); section = "look"; if (here.v === "settings" && $("full").hidden) drawSettings(); else open("settings"); }
+  else if (d.do === "keys") { settings.keys = fresh().keys; redo("[data-do=keys]", root); say("Original shortcuts restored"); }
+  else if (d.do === "row") { const has = new Set(settings.rows.map(r => r[0])), list = [...playlists.map(p => "playlist:" + p.name), ...new Set(albums.map(a => "genre:" + a.genre))].filter(id => !has.has(id)); below(list.map(id => [(id[0] === "p" ? "Playlist: " : "Genre: ") + rowOf(id).title, () => { settings.rows.push([id, 1]); drawRows(); redo("[data-do=row]", root); }])); }
+  else if (d.do === "reset") below([["Reset everything", () => { settings = { ...fresh(), themes: settings.themes }; refresh(); redo("[data-do=reset]", root); say("Everything is back to how it started"); }], ["Keep my settings", () => b.focus()]]);
+}
+function slide(e) {
+  const t = e.target, k = t.dataset.range; if (k) { settings[k] = +t.value; fill(t); const o = t.closest(".set").querySelector("output"); if (o) o.textContent = amounts[k](settings[k]); apply(); }
+  if (t.dataset.color) { settings.accent = t.value; apply(); all(".dots [data-set=accent]").forEach(b => b.setAttribute("aria-pressed", "false")); t.parentElement.classList.add("on"); }
+}
+$("options").onclick = e => pref(e, $("options")); $("options").oninput = slide;
+let held = null; const clean = () => all(".over").forEach(o => o.classList.remove("over"));
+for (const root of [$("options"), $("page")]) {
+  root.addEventListener("dragstart", e => { const li = e.target.closest?.(".order li"); if (li) { held = +li.dataset.i; e.dataTransfer.setData("text/plain", ""); } });
+  root.addEventListener("dragover", e => { const li = e.target.closest(".order li"); if (held === null || !li) return; e.preventDefault(); clean(); li.classList.add("over"); });
+  root.addEventListener("drop", e => { const li = e.target.closest(".order li"); if (held === null || !li) return; e.preventDefault(); const to = +li.dataset.i; moveRow(held, to); redo(`[data-i="${to}"] .switch`, root); });
+  root.addEventListener("dragend", () => { held = null; clean(); });
+}
+
+/* ---- Sign-in. Nothing typed here is sent or kept. ---- */
+const newCode = n => { $("code").innerHTML = [...String(n)].map(c => `<span>${c}</span>`).join(""); $("code").setAttribute("aria-label", "Code " + [...String(n)].join(" ")); };
+newCode(482915); $("newCode").onclick = () => newCode(Math.floor(1e5 + Math.random() * 9e5));
+function how(way) { all("#how button").forEach(b => b.setAttribute("aria-pressed", b.dataset.how === way)); $("quick").hidden = way !== "quick"; $("userForm").hidden = way === "quick"; drop($("how")); if (way !== "quick") $("user").focus(); }
+all("#how button").forEach(b => b.onclick = () => how(b.dataset.how));
+function go(to) {
+  state = to; const home = to === "home", user = ["user", "fixed", "password"].includes(to); full(false); unchoose(); document.body.className = document.body.className.replace(/\b(in|out)\b/g, "").trim() + (home ? " in" : " out");
+  $("signin").hidden = home; $("home").hidden = !home; $("serverForm").hidden = user; $("userPane").hidden = !user;
+  // A server set with JELLYFIN_URL can't be changed here, and not every server has Quick Connect turned on.
+  $("server").hidden = to === "fixed"; $("how").hidden = to === "password"; $("say").hidden = $("menu").hidden = true;
+  $("serverError").hidden = to !== "failed"; $("serverError").textContent = "No Jellyfin server answered there. If it runs on the same machine as Harmonious, use that machine's network address instead of localhost.";
+  $("userError").hidden = true; $("connect").textContent = "Connect"; $("connect").disabled = false; if (to === "failed" && !$("address").value) $("address").value = "localhost:8096";
+  if (!home) { customize(false); playing = null; $("player").hidden = true; const f = user ? $("userPane") : $("serverForm"); f.classList.remove("entering"); f.offsetWidth; f.classList.add("entering"); }
+  all("[data-state]").forEach(b => b.setAttribute("aria-pressed", b.dataset.state === to));
+  if (home) { shown = picks[pick].art; banner(); trail = [{ v: "home", y: 0 }]; spot = 0; history.replaceState({ spot }, ""); visit(); } else if (user) how(to === "password" ? "password" : "quick"); else $("address").focus();
+  last = 0; apply(); home ? drawHome() : drawWaves();
+}
+$("serverForm").onsubmit = e => {
+  e.preventDefault(); const typed = $("address").value.trim();
+  if (!typed || /\s/.test(typed)) { $("serverError").textContent = "That doesn't look like a server address."; $("serverError").hidden = false; return; }
+  $("serverError").hidden = true; $("connect").textContent = "Connecting…"; $("connect").disabled = true;
+  setTimeout(() => { $("insecure").hidden = typed.startsWith("https://"); $("where").textContent = typed; go(/^(https?:\/\/)?(localhost|127\.)/.test(typed) ? "failed" : "user"); }, 800);
+};
+$("userForm").onsubmit = e => { e.preventDefault(); if (!$("user").value.trim()) { $("userError").textContent = "Enter your username."; $("userError").hidden = false; $("user").focus(); return; } $("password").value = ""; go("home"); };
+$("changeServer").onclick = () => go("server"); all("[data-state]").forEach(b => b.onclick = () => go(b.dataset.state));
+function view(v) { if (state !== "home") go("home"); if (v === "player") { if (!playing) play(library.played.items, 1); enterFull(); } else open(v, v === "album" ? album("Festival") : undefined); }
+all("[data-view]").forEach(b => b.onclick = () => view(b.dataset.view));
+addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 60), { passive: true });
+addEventListener("resize", apply); calm.addEventListener("change", apply);
+const start = location.hash.slice(1); if (["library", "album", "search", "player", "settings"].includes(start)) view(start); else go(["failed", "user", "fixed", "password", "home"].includes(start) ? start : "server");
+</script>
+</body>
+</html>
