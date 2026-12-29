@@ -133,3 +133,17 @@ Built in this order, after the version 1 milestones.
 **Done when:** each press extends the queue without repeats, or says that there is nothing more to add.
 
 **Status:** closed. Checked on an Android 12 TV emulator against a real library; not yet checked on the test TV.
+
+## M12: Visualizer
+
+- Three styles that move with the music on the player screen and rest when paused:
+  - **Bars:** spectrum bars along the bottom.
+  - **Ring:** bars circling the cover, which turns round while this style is on.
+  - **Glow:** coloured light behind the screen that pulses with the bass.
+- A Visualizer button beside Add similar, in both the player and lyrics views, steps through Off, Bars, Ring and Glow. It starts Off, and the choice is remembered.
+- Shown in the player and lyrics views, with no full-screen mode. See the [mockup](mockups/visualizer.html).
+- With lyrics shown, Bars and Ring are drawn faintly inside the lyrics box, behind the words, and the words stay readable. The ring is large and centred, with no cover inside it. Glow stays behind the whole screen.
+- Read the sound from the app's own player, so no microphone permission is needed.
+- Keep remote navigation smooth on the test TV.
+
+**Done when:** each style stays in time with the song on the test TV without making the remote feel slower.
