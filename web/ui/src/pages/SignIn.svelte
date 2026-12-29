@@ -67,8 +67,6 @@
   const focus = (field: HTMLInputElement) => field.focus();
 </script>
 
-<svelte:head><title>Sign in: Harmonious</title></svelte:head>
-
 <Waves />
 <main>
   <Logo />

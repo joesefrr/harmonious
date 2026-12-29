@@ -36,7 +36,7 @@
   }
 </script>
 
-<svelte:head><title>Harmonious</title></svelte:head>
+<svelte:head><title>{status && !status.account ? "Sign in: Harmonious" : "Harmonious"}</title></svelte:head>
 
 {#if status && !status.account}
   <SignIn fixedServer={status.fixedServer} onsignedin={account => (status!.account = account)} />
