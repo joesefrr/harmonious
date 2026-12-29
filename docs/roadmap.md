@@ -92,3 +92,38 @@ Milestones toward the [version 1 goals](goals.md). Each one ends with something 
 
 - The test TV's model and Android version, before M0 is finished.
 - A Jellyfin server to develop against, ideally with some albums that have synced lyrics and a gapless album.
+
+# Version 1.1
+
+Built in this order, after the version 1 milestones.
+
+## M8: Glass edges on Android 12
+
+- Add a bright rim and soft inner glow to the blurred glass used on Android 12.
+- Check text readability and smoothness on the test TV.
+
+**Done when:** the highlighted edges show on the test TV without new stutter.
+
+## M9: Shuffle and Play
+
+- Shuffle and Play at the top of the Songs, Favorites, Albums and Playlists tabs.
+- Shuffle on album and playlist pages, which already have Play.
+- Queue up to 500 songs, the current limit. Shuffle draws them from the whole list, not just the first 500.
+- On the Albums and Playlists tabs, Play goes through them in order, and Shuffle mixes songs rather than whole albums or playlists.
+- Artist pages are not included.
+
+**Done when:** each of those views can be played or shuffled with the remote.
+
+## M10: Quick actions
+
+- Play/pause and open player buttons at the top right of every browsing screen, near Settings. Search, Settings and detail pages have no top bar today.
+- Play pauses or resumes the current song. With nothing playing, it starts random songs from the whole library.
+
+**Done when:** music can be started, paused and opened from any browsing screen.
+
+## M11: Add similar songs
+
+- A button on the player screen, always shown, that adds 20 similar songs to the end of the queue.
+- Use Jellyfin's Instant Mix suggestions, skipping songs already queued.
+
+**Done when:** each press extends the queue without repeats, or says that there is nothing more to add.
