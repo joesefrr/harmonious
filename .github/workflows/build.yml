@@ -3,7 +3,9 @@ name: Build
 on:
   push:
     branches: [main, dev]
+    paths-ignore: ['web/**', 'docs/**', '.github/workflows/web.yml']
   pull_request:
+    paths-ignore: ['web/**', 'docs/**', '.github/workflows/web.yml']
   workflow_dispatch:
 
 permissions:
