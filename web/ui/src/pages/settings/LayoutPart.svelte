@@ -13,6 +13,7 @@
   import Toggle from "../../lib/Toggle.svelte";
 
   const { now } = $derived(settings);
+  const listed = $derived(now.rows.map(row => ({ row, title: homeRow(row).title })));
   /** Which row is being dragged, and over which one it is. */
   let held = $state(-1), over = $state(-1);
 
@@ -55,8 +56,7 @@
   </Option>
   <Option label="Rows" note="Drag to reorder, or use the arrows." wide>
     <ul>
-      {#each now.rows as row, n (row.id)}
-        {@const { title } = homeRow(row)}
+      {#each listed as { row, title }, n (row.id)}
         <li class={{ off: !row.on, over: n === over && n !== held }} draggable="true"
           ondragstart={event => { held = n; event.dataTransfer?.setData("text/plain", title); }}
           ondragover={event => { if (held < 0) return; event.preventDefault(); over = n; }}

@@ -7,6 +7,7 @@
   import Toggle from "../../lib/Toggle.svelte";
 
   const { now } = $derived(settings);
+  const listed = actions.map(action => ({ action, label: ACTIONS[action].label }));
   /** Which one waits for its new key. */
   let waiting = $state<Action | null>(null);
   /** Space was just taken as the new key. Some browsers would still press the button with it. */
@@ -55,8 +56,7 @@
     <Toggle label="Use keyboard shortcuts" on={now.useKeys} onflip={on => settings.set("useKeys", on)} />
   </Option>
   <div class={["keys", { off: !now.useKeys }]}>
-    {#each actions as action (action)}
-      {@const { label } = ACTIONS[action]}
+    {#each listed as { action, label } (action)}
       <div>
         <span>{label}</span>
         <button class={{ waits: waiting === action }} aria-label={`${label}: ${waiting === action ? "press a key" : keyName(now.keys[action])}`}
