@@ -1,6 +1,6 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), and open the full player with lyrics, the queue and a visualizer (W4). Settings that follow your account, and making playlists (W5), are written but haven't been tried yet. The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), open the full player with lyrics, the queue and a visualizer (W4), and make playlists and change settings that follow your account (W5). The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
 
 ## Run it
 
