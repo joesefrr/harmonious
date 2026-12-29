@@ -3,6 +3,7 @@ package app.harmonious.tv.ui.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,17 +31,23 @@ import app.harmonious.tv.ui.components.TextSize
 fun ColumnScope.Settings(
     glass: Glass,
     library: LibraryViewModel,
+    player: PlayerViewModel,
     session: Session,
     onSignOut: () -> Unit,
     onGlassTest: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
+    // Coming back from the player, focus returns to the button that opened it instead.
+    val returning = remember { library.refocus != null }
+    LaunchedEffect(Unit) { if (!returning) first.requestFocus() }
 
     var confirming by remember { mutableStateOf(false) }
     if (confirming) SignOutDialog(session.serverName, onSignOut) { confirming = false }
 
-    Text("Settings", color = Color.White, fontSize = TextSize.title)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Settings", Modifier.weight(1f), color = Color.White, fontSize = TextSize.title)
+        QuickActions(library, player)
+    }
     glass.Panel(Modifier.weight(1f).fillMaxWidth(), padding = 24.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(

@@ -65,7 +65,7 @@ sealed interface HomeSpot {
 }
 
 /** A button that leads away and takes focus again on the way back. */
-enum class Opener { SEARCH, SETTINGS, MINI_TITLE, MINI_OPEN, QUEUE }
+enum class Opener { SEARCH, SETTINGS, TOP_OPEN, MINI_TITLE, MINI_OPEN, QUEUE }
 
 sealed interface Screen {
     data object Home : Screen
@@ -270,6 +270,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    /** Songs picked from the whole library, as many as are queued in one go. */
+    suspend fun randomSongs(): List<Track> = songs(checkNotNull(session), Query.RandomSongs(), 0, QUEUE_LIMIT)
 
     /** The songs from row [index] of [tab] onwards, in the order the list has them. */
     suspend fun songsInOrder(tab: Tab, index: Int): List<Track> {

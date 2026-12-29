@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 
-/** A text box for remotes: select opens the keyboard, up and down leave the box. */
+/** A text box for remotes: select opens the keyboard; up, down and right leave the box. */
 @Composable
 fun TvTextField(
     value: String,
@@ -88,6 +88,8 @@ fun TvTextField(
                 val direction = when (event.key) {
                     Key.DirectionUp -> FocusDirection.Up
                     Key.DirectionDown -> FocusDirection.Down
+                    // The open keyboard takes the arrows itself, so this is for when it is closed.
+                    Key.DirectionRight -> FocusDirection.Right
                     else -> return@onPreviewKeyEvent false
                 }
                 if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)

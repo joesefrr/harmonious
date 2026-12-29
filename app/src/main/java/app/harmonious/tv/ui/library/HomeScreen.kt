@@ -102,6 +102,7 @@ fun ColumnScope.Home(glass: Glass, library: LibraryViewModel, player: PlayerView
             // Until there is a song for the banner, focus starts up here.
             TopBar(
                 library,
+                player,
                 Modifier.padding(horizontal = SIDE),
                 takeFocus = library.homeTakeFocus && featured == null,
             )

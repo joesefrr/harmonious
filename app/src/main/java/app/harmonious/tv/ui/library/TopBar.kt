@@ -16,9 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.harmonious.tv.ui.components.NavButton
 
-/** Home, Library, Search and Settings, at the top of the home and library screens. */
+/** Home, Library, Search, the quick actions and Settings, at the top of the home and library screens. */
 @Composable
-fun TopBar(library: LibraryViewModel, modifier: Modifier = Modifier, takeFocus: Boolean = false) {
+fun TopBar(library: LibraryViewModel, player: PlayerViewModel, modifier: Modifier = Modifier, takeFocus: Boolean = false) {
     val atHome = library.screens.last() == Screen.Home
     val current = remember { FocusRequester() }
     LaunchedEffect(takeFocus) { if (takeFocus) current.requestFocus() }
@@ -50,6 +50,7 @@ fun TopBar(library: LibraryViewModel, modifier: Modifier = Modifier, takeFocus: 
         )
         NavButton("Search", library::showSearch, Modifier.focusRequester(search))
         Spacer(Modifier.weight(1f))
+        QuickActions(library, player)
         NavButton("Settings", library::showSettings, Modifier.focusRequester(settings))
     }
 }
