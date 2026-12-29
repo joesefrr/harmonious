@@ -104,6 +104,8 @@ Built in this order, after the version 1 milestones.
 
 **Done when:** the highlighted edges show on the test TV without new stutter.
 
+**Status:** closed. The edges were checked on an Android 12 TV emulator; the look and smoothness on the test TV are still unchecked.
+
 ## M9: Shuffle and Play
 
 - Shuffle and Play at the top of the Songs, Favorites, Albums and Playlists tabs.

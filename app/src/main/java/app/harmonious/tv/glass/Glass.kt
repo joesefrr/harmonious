@@ -113,17 +113,24 @@ fun GlassPanel(
                     }
                 },
         )
-        // Tint keeps text readable over bright art; the gradient border gives the glass edge.
+        // Tint keeps text readable over bright art; the edge drawn on it gives the glass its shape.
+        // Liquid panels get their highlights from the shader, so only need a fine border.
         Box(
             Modifier
                 .matchParentSize()
                 .background(Color.Black.copy(alpha = if (tier == GlassTier.FROSTED) maxOf(tint, 0.42f) else tint))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f)),
-                    ),
-                    shape = shape,
+                .then(
+                    if (tier == GlassTier.BLUR) {
+                        Modifier.glassEdge(cornerRadius)
+                    } else {
+                        Modifier.border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f)),
+                            ),
+                            shape = shape,
+                        )
+                    },
                 ),
         )
         Box(Modifier.padding(contentPadding), content = content)
