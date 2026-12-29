@@ -1,0 +1,317 @@
+//! Signing in from start to finish: real requests to Harmonious, with an invented Jellyfin behind it.
+
+use std::{
+    collections::{HashMap, HashSet},
+    env, fs,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use reqwest::Client;
+use serde_json::{Value, json};
+use tokio::{net::TcpListener, task::JoinHandle};
+
+use crate::{app, app::App, config::Config, store::random_id};
+
+/// A folder of its own for one test, deleted afterwards.
+pub struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new() -> Self {
+        let path = env::temp_dir().join(format!("harmonious-test-{}", random_id()));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Listens on a free port of this machine.
+async fn listen(router: Router) -> (String, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let service = router.into_make_service_with_connect_info::<SocketAddr>();
+    (url, tokio::spawn(async move { axum::serve(listener, service).await.unwrap() }))
+}
+
+/// As much of Jellyfin as signing in needs. Like the real one, it allows one token per user and
+/// device.
+#[derive(Default)]
+struct Fake {
+    /// Token to user and device.
+    tokens: HashMap<String, (String, String)>,
+    approved: HashSet<String>,
+    codes: u32,
+}
+
+type Shared = State<Arc<Mutex<Fake>>>;
+
+/// One value of the Authorization header.
+fn part(headers: &HeaderMap, name: &str) -> String {
+    let all = headers[header::AUTHORIZATION].to_str().unwrap();
+    let start = all.split_once(&format!(" {name}=\"")).map(|(_, rest)| rest);
+    start.and_then(|rest| rest.split_once('"')).map(|(value, _)| value.to_owned()).unwrap_or_default()
+}
+
+impl Fake {
+    fn let_in(&mut self, user: &str, headers: &HeaderMap) -> Response {
+        let owner = (user.to_owned(), part(headers, "DeviceId"));
+        self.tokens.retain(|_, other| *other != owner);
+        let token = random_id();
+        self.tokens.insert(token.clone(), owner);
+        Json(json!({ "User": { "Id": format!("id-{user}"), "Name": user }, "AccessToken": token }))
+            .into_response()
+    }
+}
+
+async fn password(State(fake): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if body["Pw"] != "right" {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    fake.lock().unwrap().let_in(body["Username"].as_str().unwrap(), &headers)
+}
+
+async fn me(State(fake): Shared, headers: HeaderMap) -> StatusCode {
+    let known = fake.lock().unwrap().tokens.contains_key(&part(&headers, "Token"));
+    if known { StatusCode::OK } else { StatusCode::UNAUTHORIZED }
+}
+
+async fn logout(State(fake): Shared, headers: HeaderMap) -> StatusCode {
+    fake.lock().unwrap().tokens.remove(&part(&headers, "Token"));
+    StatusCode::NO_CONTENT
+}
+
+async fn initiate(State(fake): Shared) -> Json<Value> {
+    let mut fake = fake.lock().unwrap();
+    fake.codes += 1;
+    Json(json!({ "Code": "123456", "Secret": format!("secret{}", fake.codes), "Authenticated": false }))
+}
+
+async fn approval(State(fake): Shared, Query(query): Query<HashMap<String, String>>) -> Json<Value> {
+    Json(json!({ "Authenticated": fake.lock().unwrap().approved.contains(&query["secret"]) }))
+}
+
+async fn quick(State(fake): Shared, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    let mut fake = fake.lock().unwrap();
+    if !fake.approved.remove(body["Secret"].as_str().unwrap()) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    fake.let_in("ann", &headers)
+}
+
+async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
+    let fake = Arc::new(Mutex::new(Fake::default()));
+    let info = json!({
+        "Id": "server", "ServerName": "Living room", "Version": version, "ProductName": "Jellyfin Server"
+    });
+    let router = Router::new()
+        .route("/System/Info/Public", get(|| async move { Json(info) }))
+        .route("/QuickConnect/Enabled", get(|| async { Json(true) }))
+        .route("/QuickConnect/Initiate", post(initiate))
+        .route("/QuickConnect/Connect", get(approval))
+        .route("/Users/AuthenticateByName", post(password))
+        .route("/Users/AuthenticateWithQuickConnect", post(quick))
+        .route("/Users/Me", get(me))
+        .route("/Sessions/Logout", post(logout))
+        .with_state(fake.clone());
+    (listen(router).await.0, fake)
+}
+
+/// Harmonious itself, trusting proxies on this machine.
+async fn harmonious(folder: &Folder, jellyfin: Option<&str>) -> (String, JoinHandle<()>) {
+    let config = Config {
+        port: 0,
+        data: folder.0.clone(),
+        jellyfin_url: jellyfin.map(str::to_owned),
+        secret: None,
+        trusted_proxies: vec!["127.0.0.0/8".parse().unwrap()],
+    };
+    listen(app::router(App::new(config).unwrap())).await
+}
+
+/// Keeps cookies as a browser does. With `https`, it seems to come through a proxy.
+#[derive(Default)]
+struct Browser {
+    client: Client,
+    cookies: HashMap<String, String>,
+    https: bool,
+}
+
+impl Browser {
+    async fn send(&mut self, request: reqwest::RequestBuilder) -> (StatusCode, Value) {
+        let cookies: Vec<String> = self.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect();
+        let mut request = request.header(header::COOKIE, cookies.join("; "));
+        if self.https {
+            request = request.header("X-Forwarded-Proto", "https").header("X-Forwarded-For", "203.0.113.7");
+        }
+        let answer = request.send().await.unwrap();
+        for cookie in answer.headers().get_all(header::SET_COOKIE) {
+            let cookie = cookie.to_str().unwrap();
+            assert!(cookie.contains("; HttpOnly; SameSite=Lax"));
+            assert_eq!(cookie.contains("; Secure"), self.https);
+            let (name, value) = cookie.split_once(';').unwrap().0.split_once('=').unwrap();
+            if value.is_empty() {
+                self.cookies.remove(name);
+            } else {
+                self.cookies.insert(name.to_owned(), value.to_owned());
+            }
+        }
+        let status = answer.status();
+        let text = answer.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+
+    async fn post(&mut self, url: String, body: Value) -> (StatusCode, Value) {
+        let request = self.client.post(url).json(&body);
+        self.send(request).await
+    }
+
+    async fn sign_in(&mut self, server: &str, user: &str, password: &str) -> StatusCode {
+        let body = json!({ "address": null, "userName": user, "password": password });
+        self.post(format!("{server}/api/sign-in"), body).await.0
+    }
+
+    /// The name of who is signed in.
+    async fn who(&mut self, server: &str) -> Option<String> {
+        let request = self.client.get(format!("{server}/api/status"));
+        let (status, answer) = self.send(request).await;
+        assert_eq!(status, StatusCode::OK);
+        answer["account"]["userName"].as_str().map(str::to_owned)
+    }
+}
+
+#[tokio::test]
+async fn two_people_stay_signed_in_after_a_restart() {
+    let folder = Folder::new();
+    let (jellyfin, _) = fake_jellyfin("10.11.3").await;
+    let (server, running) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    let mut bo = Browser { https: true, ..Browser::default() };
+    assert_eq!(ann.sign_in(&server, "ann", "right").await, StatusCode::OK);
+    assert_eq!(bo.sign_in(&server, "bo", "right").await, StatusCode::OK);
+    running.abort();
+    let _ = running.await;
+
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    assert_eq!(ann.who(&server).await.as_deref(), Some("ann"));
+    assert_eq!(bo.who(&server).await.as_deref(), Some("bo"));
+
+    ann.post(format!("{server}/api/sign-out"), json!({})).await;
+    assert_eq!(ann.who(&server).await, None);
+    assert_eq!(bo.who(&server).await.as_deref(), Some("bo"));
+}
+
+#[tokio::test]
+async fn an_old_cookie_is_useless_after_signing_out() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    ann.sign_in(&server, "ann", "right").await;
+    let kept = ann.cookies.clone();
+    ann.post(format!("{server}/api/sign-out"), json!({})).await;
+    assert!(fake.lock().unwrap().tokens.is_empty());
+    ann.cookies = kept;
+    assert_eq!(ann.who(&server).await, None);
+}
+
+#[tokio::test]
+async fn signing_in_twice_on_one_browser_keeps_the_newer_one() {
+    let folder = Folder::new();
+    let (jellyfin, _) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut browser = Browser::default();
+    for user in ["ann", "ann", "bo"] {
+        browser.sign_in(&server, user, "right").await;
+        assert_eq!(browser.who(&server).await.as_deref(), Some(user));
+    }
+}
+
+#[tokio::test]
+async fn jellyfin_can_end_a_session() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    ann.sign_in(&server, "ann", "right").await;
+    fake.lock().unwrap().tokens.clear();
+    assert_eq!(ann.who(&server).await, None);
+    assert!(!ann.cookies.contains_key("harmonious_session"));
+}
+
+#[tokio::test]
+async fn quick_connect_waits_for_approval() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, None).await;
+    let mut browser = Browser::default();
+    let (_, found) = browser.post(format!("{server}/api/server"), json!({ "address": jellyfin })).await;
+    assert_eq!(
+        found,
+        json!({ "address": jellyfin, "name": "Living room", "quickConnect": true, "encrypted": false })
+    );
+
+    let (_, code) = browser.post(format!("{server}/api/quick-connect"), json!({ "address": jellyfin })).await;
+    assert_eq!(code["code"], "123456");
+    let check = format!("{server}/api/quick-connect/{}", code["id"].as_str().unwrap());
+    assert_eq!(browser.post(check.clone(), json!({})).await, (StatusCode::OK, Value::Null));
+
+    fake.lock().unwrap().approved.insert("secret1".into());
+    assert_eq!(browser.post(check.clone(), json!({})).await.1["userName"], "ann");
+    assert_eq!(browser.who(&server).await.as_deref(), Some("ann"));
+    assert_eq!(browser.post(check, json!({})).await.0, StatusCode::GONE);
+}
+
+#[tokio::test]
+async fn guessing_passwords_is_slowed_down() {
+    let folder = Folder::new();
+    let (jellyfin, _) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut guesser = Browser::default();
+    for _ in 0..10 {
+        assert_eq!(guesser.sign_in(&server, "ann", "wrong").await, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(guesser.sign_in(&server, "ann", "right").await, StatusCode::TOO_MANY_REQUESTS);
+    // Someone else behind the same proxy isn't held up.
+    let mut other = Browser { https: true, ..Browser::default() };
+    assert_eq!(other.sign_in(&server, "ann", "right").await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn old_servers_and_wrong_addresses_are_explained() {
+    let folder = Folder::new();
+    let (old, _) = fake_jellyfin("10.8.13").await;
+    let (server, _) = harmonious(&folder, None).await;
+    let mut browser = Browser::default();
+    let mut find = async |address: &str| {
+        browser.post(format!("{server}/api/server"), json!({ "address": address })).await.1.to_string()
+    };
+    assert!(find(&old).await.contains("needs 10.9 or newer"));
+    assert!(find("my server").await.contains("doesn't look like"));
+    assert!(find("http://127.0.0.1:1").await.contains("instead of localhost"));
+}
+
+#[tokio::test]
+async fn other_sites_are_refused_and_pages_protected() {
+    let folder = Folder::new();
+    let (server, _) = harmonious(&folder, None).await;
+    let client = Client::new();
+    let request = client.post(format!("{server}/api/sign-out")).header("Origin", "http://evil.example");
+    let answer = request.send().await.unwrap();
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+    assert!(answer.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+    let cover = format!("{server}/api/test/cover/0123456789abcdef0123456789abcdef");
+    assert_eq!(client.get(cover).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}

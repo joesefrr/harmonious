@@ -1,4 +1,6 @@
-//! What the W0 test pages ask for: albums, songs, covers and sound.
+//! What the W0 test pages ask for: albums, songs, covers and sound. Goes away with those pages.
+//!
+//! The music is that of whoever is signed in. Without a sign-in there are only the built-in sounds.
 
 use std::sync::Arc;
 
@@ -11,9 +13,10 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{jellyfin::Jellyfin, range, tones};
+use crate::{app::App, problem::Problem, range, tones, visitor::Visitor};
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
 pub struct Album {
     pub id: String,
     pub name: String,
@@ -22,6 +25,7 @@ pub struct Album {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub title: String,
@@ -32,8 +36,9 @@ pub struct Track {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
 struct Albums {
-    /// Whether a Jellyfin server is set up, even if it didn't answer.
+    /// Whether someone is signed in, even if Jellyfin didn't answer.
     connected: bool,
     problem: Option<String>,
     albums: Vec<Album>,
@@ -45,58 +50,71 @@ struct Search {
     search: String,
 }
 
-type Server = State<Arc<Option<Jellyfin>>>;
+type Shared = State<Arc<App>>;
 
-pub fn routes(jellyfin: Option<Jellyfin>) -> Router {
+pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/albums", get(albums))
         .route("/albums/{id}", get(tracks))
         .route("/cover/{id}", get(cover))
         .route("/audio/{id}", get(audio))
         .route("/tone/{album}/{song}", get(tone))
-        .with_state(Arc::new(jellyfin))
 }
 
-async fn albums(State(jellyfin): Server, Query(query): Query<Search>) -> Json<Albums> {
-    let mut found = Albums { connected: jellyfin.is_some(), problem: None, albums: Vec::new() };
-    if let Some(server) = jellyfin.as_ref() {
-        match server.albums(query.search.trim()).await {
+async fn albums(
+    State(app): Shared,
+    visitor: Visitor,
+    Query(query): Query<Search>,
+) -> Result<Json<Albums>, Problem> {
+    let session = app.session(&visitor)?;
+    let mut found = Albums { connected: session.is_some(), problem: None, albums: Vec::new() };
+    if let Some(session) = session {
+        match app.jellyfin.albums(&session, query.search.trim()).await {
             Ok(albums) => found.albums = albums,
-            Err(problem) => {
-                eprintln!("{problem}");
-                found.problem = Some(problem);
-            }
+            Err(problem) => found.problem = Some(problem.message),
         }
     }
     found.albums.extend(tones::albums());
-    Json(found)
+    Ok(Json(found))
 }
 
-async fn tracks(State(jellyfin): Server, Path(id): Path<String>) -> Response {
+async fn tracks(
+    State(app): Shared,
+    visitor: Visitor,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<Track>>, Problem> {
     if let Some(tracks) = tones::tracks(&id) {
-        return Json(tracks).into_response();
+        return Ok(Json(tracks));
     }
-    match jellyfin.as_ref() {
-        Some(server) if is_item_id(&id) => match server.tracks(&id).await {
-            Ok(tracks) => Json(tracks).into_response(),
-            Err(problem) => (StatusCode::BAD_GATEWAY, problem).into_response(),
-        },
-        _ => StatusCode::NOT_FOUND.into_response(),
-    }
+    check_id(&id)?;
+    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
+    app.jellyfin.tracks(&session, &id).await.map(Json)
 }
 
-async fn cover(State(jellyfin): Server, Path(id): Path<String>, headers: HeaderMap) -> Response {
-    match jellyfin.as_ref() {
-        Some(server) if is_item_id(&id) => server.cover(&id, &headers).await,
-        _ => StatusCode::NOT_FOUND.into_response(),
-    }
+async fn cover(
+    State(app): Shared,
+    visitor: Visitor,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Problem> {
+    check_id(&id)?;
+    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
+    Ok(app.jellyfin.cover(&session, &id, &headers).await)
 }
 
-async fn audio(State(jellyfin): Server, Path(id): Path<String>, headers: HeaderMap) -> Response {
-    match jellyfin.as_ref() {
-        Some(server) if is_item_id(&id) => server.audio(&id, &headers).await,
-        _ => StatusCode::NOT_FOUND.into_response(),
-    }
+async fn audio(
+    State(app): Shared,
+    visitor: Visitor,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Problem> {
+    check_id(&id)?;
+    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
+    Ok(app.jellyfin.audio(&session, &id, &headers).await)
+}
+
+fn signed_out() -> Problem {
+    Problem::new(StatusCode::UNAUTHORIZED, "You are signed out.")
 }
 
 async fn tone(Path((album, song)): Path<(String, usize)>, headers: HeaderMap) -> Response {
@@ -108,6 +126,10 @@ async fn tone(Path((album, song)): Path<(String, usize)>, headers: HeaderMap) ->
 
 /// Jellyfin's IDs are 32 hexadecimal digits. Nothing else gets into an address we ask for, so the
 /// proxy can't be used to fetch other things.
+fn check_id(id: &str) -> Result<(), Problem> {
+    if is_item_id(id) { Ok(()) } else { Err(Problem::new(StatusCode::NOT_FOUND, "There is no such item.")) }
+}
+
 fn is_item_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }

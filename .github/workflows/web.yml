@@ -52,5 +52,7 @@ jobs:
         run: docker compose up --build --detach --wait --wait-timeout 60
       - name: Check that it serves the page
         run: curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="app">'
+      - name: Check that it can keep sign-ins
+        run: curl --fail --silent --show-error http://localhost:8080/api/status | grep -q '"account":null'
       - if: failure()
         run: docker compose logs

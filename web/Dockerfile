@@ -14,10 +14,14 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --lo
 COPY server/src src
 COPY --from=ui /web/ui/dist /web/ui/dist
 RUN touch src/main.rs && cargo build --release --locked && cp target/release/harmonious /harmonious
+RUN mkdir /data
 
 # Nothing but the program and the certificates it needs for HTTPS. Runs as user 65532.
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=server /harmonious /harmonious
+# A new volume takes over the owner of this folder, so the program can write to it.
+COPY --from=server --chown=65532:65532 /data /data
+ENV HARMONIOUS_DATA=/data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["/harmonious", "health"]
 ENTRYPOINT ["/harmonious"]

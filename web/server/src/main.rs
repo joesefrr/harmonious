@@ -1,18 +1,27 @@
 //! Harmonious Web: serves the interface and stands between the browser and Jellyfin.
 //!
-//! This is the W0 prototype. Everything under `/api/test` exists only for its test pages, and goes
-//! away once W1 brings real sign-in.
+//! `/api/test` exists only for the W0 test pages.
 
+mod accounts;
+mod address;
+mod app;
+mod config;
 mod jellyfin;
+mod limits;
 mod pages;
+mod problem;
 mod range;
+mod store;
 mod test_api;
+#[cfg(test)]
+mod tests;
 mod tones;
+mod visitor;
 
-use std::{env, process::ExitCode, time::Duration};
+use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
 
-use axum::{Router, routing::get};
-use jellyfin::Jellyfin;
+use app::App;
+use config::Config;
 use tokio::{net::TcpListener, signal};
 
 #[tokio::main]
@@ -32,19 +41,13 @@ async fn main() -> ExitCode {
 }
 
 async fn serve() -> Result<(), String> {
-    let port = port()?;
-    let jellyfin = Jellyfin::from_settings(setting("JELLYFIN_URL"), setting("JELLYFIN_API_KEY"))?;
-    match &jellyfin {
-        Some(server) => println!("Using the Jellyfin server at {}", server.url()),
-        None => println!(
-            "JELLYFIN_URL and JELLYFIN_API_KEY aren't set: only the built-in test sounds are available"
-        ),
+    let config = Config::read(setting)?;
+    let port = config.port;
+    match &config.jellyfin_url {
+        Some(url) => println!("Using the Jellyfin server at {url}"),
+        None => println!("JELLYFIN_URL isn't set, so visitors choose the Jellyfin server"),
     }
-
-    let app = Router::new()
-        .route("/api/health", get(|| async { "ok" }))
-        .nest("/api/test", test_api::routes(jellyfin))
-        .fallback(pages::serve);
+    let service = app::router(App::new(config)?).into_make_service_with_connect_info::<SocketAddr>();
     let listener = TcpListener::bind(("0.0.0.0", port))
         .await
         .map_err(|e| format!("Can't listen on port {port}: {e}"))?;
@@ -52,7 +55,7 @@ async fn serve() -> Result<(), String> {
 
     // Stops at once when asked to: waiting for open songs to finish would hold up `docker stop`.
     tokio::select! {
-        result = axum::serve(listener, app) => result.map_err(|e| e.to_string()),
+        result = axum::serve(listener, service) => result.map_err(|e| e.to_string()),
         () = asked_to_stop() => Ok(()),
     }
 }
@@ -65,19 +68,12 @@ async fn health() -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     client
-        .get(format!("http://127.0.0.1:{}/api/health", port()?))
+        .get(format!("http://127.0.0.1:{}/api/health", config::port(setting)?))
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map(|_| ())
         .map_err(|e| format!("Not healthy: {e}"))
-}
-
-fn port() -> Result<u16, String> {
-    match setting("PORT") {
-        None => Ok(8080),
-        Some(text) => text.parse().map_err(|_| format!("PORT should be a number, not \"{text}\".")),
-    }
 }
 
 /// An environment variable; compose files pass unset ones as empty text.

@@ -6,14 +6,19 @@ license-file = "../../LICENSE"
 publish = false
 
 [dependencies]
+# Already part of reqwest, which uses it for HTTPS.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
 axum = "0.8"
+ipnet = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "stream"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 
 [dev-dependencies]
 serde_json = "1"
+ts-rs = "12"
 
 [profile.release]
 lto = "thin"

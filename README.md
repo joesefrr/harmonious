@@ -43,7 +43,7 @@ Updates install over the old version and keep you signed in.
 
 - [Goals](docs/goals.md)
 - [Roadmap](docs/roadmap.md)
-- [Web version: prototype and how to test it](web/README.md)
+- [Web version: how to run and test it](web/README.md)
 - [Glass prototype: how to test it](docs/m0-glass-test.md)
 - [Releasing](docs/releasing.md)
 

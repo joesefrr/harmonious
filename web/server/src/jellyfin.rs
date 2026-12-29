@@ -1,26 +1,97 @@
-//! The little of Jellyfin's API that the test pages need.
-//!
-//! It uses an API key, as there is no sign-in yet. The key stays here; the browser never sees it.
+//! The part of Jellyfin's API that we use, always as the person who is signed in.
 
-use std::time::Duration;
+use std::{error::Error, time::Duration};
 
 use axum::{
     body::Body,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use reqwest::{Client, RequestBuilder};
-use serde::{Deserialize, de::DeserializeOwned};
+use reqwest::{Client, Method, RequestBuilder, redirect::Policy};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::test_api::{Album, Track};
+use crate::{
+    address::{self, MINIMUM_VERSION},
+    problem::Problem,
+    store::Session,
+    test_api::{Album, Track},
+};
 
 /// Jellyfin counts time in ticks of 100 nanoseconds.
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
+/// What every Jellyfin server tells anyone about itself.
+const PUBLIC_INFO: &str = "/System/Info/Public";
 
 pub struct Jellyfin {
-    url: String,
-    authorization: String,
     client: Client,
+    /// Follows redirects, so that http://music.example.com finds the https:// one.
+    finder: Client,
+}
+
+#[derive(Clone)]
+pub struct Server {
+    pub url: String,
+    pub name: String,
+    pub id: String,
+    pub quick_connect: bool,
+}
+
+/// A browser, as Jellyfin knows it. Jellyfin allows one sign-in per person and device.
+#[derive(Clone)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+}
+
+/// What Jellyfin gives for a password or an approved code.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SignedIn {
+    pub user: User,
+    pub access_token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct User {
+    pub id: String,
+    pub name: String,
+}
+
+/// A Quick Connect code to show, and the secret that goes with it, which stays here.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Code {
+    pub code: String,
+    pub secret: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct PublicInfo {
+    id: Option<String>,
+    server_name: Option<String>,
+    version: Option<String>,
+    product_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Approval {
+    authenticated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Password<'a> {
+    username: &'a str,
+    pw: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Secret<'a> {
+    secret: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -49,48 +120,140 @@ struct ImageTags {
 }
 
 impl Jellyfin {
-    /// None if neither setting is given.
-    pub fn from_settings(url: Option<String>, key: Option<String>) -> Result<Option<Self>, String> {
-        let (url, key) = match (url, key) {
-            (None, None) => return Ok(None),
-            (Some(url), Some(key)) => (url, key),
-            (Some(_), None) => return Err("JELLYFIN_URL is set, but JELLYFIN_API_KEY isn't.".into()),
-            (None, Some(_)) => return Err("JELLYFIN_API_KEY is set, but JELLYFIN_URL isn't.".into()),
+    pub fn new() -> Result<Self, String> {
+        let client = |redirects| {
+            let builder = Client::builder().connect_timeout(Duration::from_secs(5)).redirect(redirects);
+            builder.build().map_err(|e| e.to_string())
         };
-        if !url.starts_with("http://") && !url.starts_with("https://") {
-            return Err(format!("JELLYFIN_URL should start with http:// or https://, not \"{url}\"."));
-        }
-        if !key.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return Err("JELLYFIN_API_KEY should be only letters and digits.".into());
-        }
-        let client =
-            Client::builder().connect_timeout(Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
-        Ok(Some(Self {
-            url: url.trim_end_matches('/').to_owned(),
-            authorization: format!(
-                "MediaBrowser Client=\"Harmonious Web\", Device=\"Server\", DeviceId=\"harmonious-web-test\", \
-                 Version=\"{}\", Token=\"{key}\"",
-                env!("CARGO_PKG_VERSION"),
-            ),
-            client,
-        }))
+        Ok(Self { client: client(Policy::none())?, finder: client(Policy::limited(5))? })
     }
 
-    pub fn url(&self) -> &str {
-        &self.url
+    /// Finds a supported Jellyfin server at whatever was typed.
+    pub async fn connect(&self, typed: &str) -> Result<Server, Problem> {
+        let candidates = address::candidates(typed);
+        if candidates.is_empty() {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "That doesn't look like a server address."));
+        }
+        let mut bad_certificate = false;
+        for candidate in candidates {
+            let request = self.finder.get(format!("{candidate}{PUBLIC_INFO}")).timeout(Duration::from_secs(8));
+            let answer = match request.send().await {
+                Ok(answer) => answer,
+                Err(e) => {
+                    bad_certificate |= is_about_certificate(&e);
+                    continue;
+                }
+            };
+            // Where a redirect led to is the server's real address.
+            let Some(url) = answer.url().as_str().strip_suffix(PUBLIC_INFO).map(str::to_owned) else {
+                continue;
+            };
+            let Ok(info) = answer.json::<PublicInfo>().await else { continue };
+            if !info.product_name.is_some_and(|name| name.to_lowercase().contains("jellyfin")) {
+                continue;
+            }
+            let version = info.version.unwrap_or_default();
+            if !address::is_supported_version(&version) {
+                let version = if version.is_empty() { "(unknown version)" } else { version.as_str() };
+                return Err(Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!(
+                        "That server runs Jellyfin {version}. Harmonious needs {MINIMUM_VERSION} or newer."
+                    ),
+                ));
+            }
+            return Ok(Server {
+                name: info.server_name.filter(|name| !name.is_empty()).unwrap_or_else(|| url.clone()),
+                id: info.id.unwrap_or_default(),
+                quick_connect: self.has_quick_connect(&url).await,
+                url,
+            });
+        }
+        Err(Problem::new(
+            StatusCode::BAD_GATEWAY,
+            if bad_certificate {
+                "Harmonious doesn't trust that server's security certificate."
+            } else if address::points_at_itself(typed) {
+                "No Jellyfin server answered there. If it runs on the same machine as Harmonious, use that \
+                 machine's network address instead of localhost."
+            } else {
+                "No Jellyfin server answered there. Check the address, and that Harmonious can reach it."
+            },
+        ))
+    }
+
+    async fn has_quick_connect(&self, url: &str) -> bool {
+        let request = self.client.get(format!("{url}/QuickConnect/Enabled")).timeout(Duration::from_secs(8));
+        match request.send().await {
+            Ok(answer) => answer.json().await.unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    pub async fn sign_in(
+        &self,
+        server: &Server,
+        device: &Device,
+        user: &str,
+        password: &str,
+    ) -> Result<SignedIn, Problem> {
+        let request = self
+            .request(Method::POST, &server.url, "/Users/AuthenticateByName", device, None)
+            .json(&Password { username: user, pw: password });
+        let refused = Problem::new(StatusCode::UNAUTHORIZED, "Wrong username or password.");
+        json(request).await.map_err(|fault| fault.unless_refused(refused))
+    }
+
+    pub async fn start_quick_connect(&self, server: &Server, device: &Device) -> Result<Code, Problem> {
+        let request = self.request(Method::POST, &server.url, "/QuickConnect/Initiate", device, None);
+        let refused = Problem::new(StatusCode::CONFLICT, "Quick Connect is turned off on this server.");
+        json(request).await.map_err(|fault| fault.unless_refused(refused))
+    }
+
+    /// Whether the code that goes with `secret` has been approved on another device.
+    pub async fn is_approved(&self, server: &Server, device: &Device, secret: &str) -> Result<bool, Problem> {
+        let request = self
+            .request(Method::GET, &server.url, "/QuickConnect/Connect", device, None)
+            .query(&[("secret", secret)]);
+        json::<Approval>(request).await.map(|state| state.authenticated).map_err(Fault::for_code)
+    }
+
+    pub async fn use_quick_connect(
+        &self,
+        server: &Server,
+        device: &Device,
+        secret: &str,
+    ) -> Result<SignedIn, Problem> {
+        let request = self
+            .request(Method::POST, &server.url, "/Users/AuthenticateWithQuickConnect", device, None)
+            .json(&Secret { secret });
+        json(request).await.map_err(Fault::for_code)
+    }
+
+    /// False only when Jellyfin says the token is no longer valid.
+    pub async fn is_still_signed_in(&self, session: &Session) -> bool {
+        let request = self.signed(Method::GET, session, "/Users/Me").timeout(Duration::from_secs(5));
+        !matches!(request.send().await, Ok(answer) if answer.status() == StatusCode::UNAUTHORIZED)
+    }
+
+    /// Tells Jellyfin to drop the token. Signing out here works even if this fails.
+    pub async fn sign_out(&self, session: &Session) {
+        let request = self.signed(Method::POST, session, "/Sessions/Logout").timeout(Duration::from_secs(8));
+        if let Err(e) = request.send().await {
+            eprintln!("Couldn't tell Jellyfin about a sign-out: {e}");
+        }
     }
 
     /// Up to 24 albums: a random choice, or those matching `search`.
-    pub async fn albums(&self, search: &str) -> Result<Vec<Album>, String> {
+    pub async fn albums(&self, session: &Session, search: &str) -> Result<Vec<Album>, Problem> {
         let mut query = vec![("includeItemTypes", "MusicAlbum"), ("recursive", "true"), ("limit", "24")];
         if search.is_empty() {
             query.push(("sortBy", "Random"));
         } else {
             query.push(("searchTerm", search));
         }
-        let found: Items = self.json(self.get("/Items").query(&query)).await?;
+        let found = self.items(session, &query).await?;
         Ok(found
-            .items
             .into_iter()
             .map(|item| Album {
                 cover: item.image_tags.primary.map(|_| format!("/api/test/cover/{}", item.id)),
@@ -102,17 +265,15 @@ impl Jellyfin {
     }
 
     /// The songs of an album, in the same order as the TV app.
-    pub async fn tracks(&self, album: &str) -> Result<Vec<Track>, String> {
-        let found: Items = self
-            .json(self.get("/Items").query(&[
-                ("parentId", album),
-                ("includeItemTypes", "Audio"),
-                ("recursive", "true"),
-                ("sortBy", "ParentIndexNumber,IndexNumber,SortName"),
-            ]))
-            .await?;
+    pub async fn tracks(&self, session: &Session, album: &str) -> Result<Vec<Track>, Problem> {
+        let query = [
+            ("parentId", album),
+            ("includeItemTypes", "Audio"),
+            ("recursive", "true"),
+            ("sortBy", "ParentIndexNumber,IndexNumber,SortName"),
+        ];
+        let found = self.items(session, &query).await?;
         Ok(found
-            .items
             .into_iter()
             .map(|item| Track {
                 title: item.name.unwrap_or_default(),
@@ -124,110 +285,144 @@ impl Jellyfin {
             .collect())
     }
 
-    pub async fn cover(&self, id: &str, headers: &HeaderMap) -> Response {
-        let path = format!("/Items/{id}/Images/Primary");
-        self.pass_on(self.get(&path).query(&[("maxWidth", "480")]), headers).await
+    pub async fn cover(&self, session: &Session, id: &str, headers: &HeaderMap) -> Response {
+        let request = self.signed(Method::GET, session, &format!("/Items/{id}/Images/Primary"));
+        pass_on(request.query(&[("maxWidth", "480")]), headers).await
     }
 
     /// The song's own file, unconverted.
-    pub async fn audio(&self, id: &str, headers: &HeaderMap) -> Response {
-        let path = format!("/Audio/{id}/stream");
-        self.pass_on(self.get(&path).query(&[("static", "true")]), headers).await
+    pub async fn audio(&self, session: &Session, id: &str, headers: &HeaderMap) -> Response {
+        let request = self.signed(Method::GET, session, &format!("/Audio/{id}/stream"));
+        pass_on(request.query(&[("static", "true")]), headers).await
     }
 
-    fn get(&self, path: &str) -> RequestBuilder {
-        self.client.get(format!("{}{path}", self.url)).header(header::AUTHORIZATION, &self.authorization)
+    async fn items(&self, session: &Session, query: &[(&str, &str)]) -> Result<Vec<Item>, Problem> {
+        let refused = Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out.");
+        let request = self.signed(Method::GET, session, "/Items").query(query);
+        let found: Items = json(request).await.map_err(|fault| fault.unless_refused(refused))?;
+        Ok(found.items)
     }
 
-    async fn json<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T, String> {
-        let answer = request.timeout(Duration::from_secs(20)).send().await.map_err(|e| self.explain(&e))?;
-        match answer.status() {
-            status if status.is_success() => answer
-                .json()
-                .await
-                .map_err(|_| format!("{} answered, but not like a Jellyfin server.", self.url)),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-                Err("Jellyfin didn't accept JELLYFIN_API_KEY. Check it in Dashboard > API Keys.".into())
-            }
-            status => Err(format!("Jellyfin answered with an error ({status}).")),
+    fn signed(&self, method: Method, session: &Session, path: &str) -> RequestBuilder {
+        let device = Device { id: session.device_id.clone(), name: session.device_name.clone() };
+        self.request(method, &session.server_url, path, &device, Some(&session.token))
+    }
+
+    fn request(
+        &self,
+        method: Method,
+        url: &str,
+        path: &str,
+        device: &Device,
+        token: Option<&str>,
+    ) -> RequestBuilder {
+        let mut who = format!(
+            "MediaBrowser Client=\"Harmonious Web\", Device=\"{}\", DeviceId=\"{}\", Version=\"{}\"",
+            device.name,
+            device.id,
+            env!("CARGO_PKG_VERSION"),
+        );
+        if let Some(token) = token {
+            who.push_str(&format!(", Token=\"{token}\""));
         }
-    }
-
-    /// Sends on the answer as it arrives, without holding it in memory.
-    async fn pass_on(&self, mut request: RequestBuilder, headers: &HeaderMap) -> Response {
-        for name in [header::RANGE, header::IF_RANGE] {
-            if let Some(value) = headers.get(&name) {
-                request = request.header(name, value);
-            }
-        }
-        let answer = match request.send().await {
-            Ok(answer) => answer,
-            Err(e) => {
-                let problem = self.explain(&e);
-                eprintln!("{problem}");
-                return (StatusCode::BAD_GATEWAY, problem).into_response();
-            }
-        };
-        let mut response = Response::builder().status(answer.status());
-        for name in [
-            header::CONTENT_TYPE,
-            header::CONTENT_LENGTH,
-            header::CONTENT_RANGE,
-            header::ACCEPT_RANGES,
-            header::ETAG,
-            header::LAST_MODIFIED,
-        ] {
-            if let Some(value) = answer.headers().get(&name) {
-                response = response.header(name, value);
-            }
-        }
-        response
-            .body(Body::from_stream(answer.bytes_stream()))
-            .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
-    }
-
-    fn explain(&self, error: &reqwest::Error) -> String {
-        let problem = if error.is_timeout() { "took too long to answer" } else { "can't be reached" };
-        let hint = if points_at_itself(&self.url) {
-            " Inside a container, that address means the container itself. Use the machine's network \
-             address, or host.docker.internal."
-        } else {
-            " Check JELLYFIN_URL, and that this container can reach it."
-        };
-        format!("The Jellyfin server at {} {problem}.{hint}", self.url)
+        self.client.request(method, format!("{url}{path}")).header(header::AUTHORIZATION, who)
     }
 }
 
-fn points_at_itself(url: &str) -> bool {
-    let host = url.split_once("://").map_or(url, |(_, rest)| rest);
-    ["localhost", "127.", "[::1]"].iter().any(|start| host.starts_with(start))
+/// Why Jellyfin gave no usable answer.
+enum Fault {
+    Unreachable(reqwest::Error),
+    Status(StatusCode),
+    NotUnderstood,
+}
+
+impl Fault {
+    /// `refused` if Jellyfin said no, and otherwise what went wrong.
+    fn unless_refused(self, refused: Problem) -> Problem {
+        match self {
+            Self::Status(StatusCode::UNAUTHORIZED) => refused,
+            Self::Status(status) => {
+                Problem::new(StatusCode::BAD_GATEWAY, format!("Jellyfin refused ({}).", status.as_u16()))
+            }
+            Self::NotUnderstood => {
+                Problem::new(StatusCode::BAD_GATEWAY, "Jellyfin gave an answer Harmonious doesn't understand.")
+            }
+            Self::Unreachable(e) => {
+                // The address stays in the log, as not every visitor should learn it.
+                eprintln!("Couldn't reach Jellyfin: {e}");
+                Problem::new(StatusCode::BAD_GATEWAY, "Harmonious couldn't reach the Jellyfin server.")
+            }
+        }
+    }
+
+    /// Jellyfin forgets a code after a few minutes, and answers "not found" from then on.
+    fn for_code(self) -> Problem {
+        match self {
+            Self::Status(status) if status.is_client_error() => code_expired(),
+            other => other.unless_refused(code_expired()),
+        }
+    }
+}
+
+/// The interface knows by the status that it has to ask for a new code.
+pub fn code_expired() -> Problem {
+    Problem::new(StatusCode::GONE, "This code has expired. Get a new one.")
+}
+
+async fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, Fault> {
+    let answer = request.timeout(Duration::from_secs(20)).send().await.map_err(Fault::Unreachable)?;
+    if !answer.status().is_success() {
+        return Err(Fault::Status(answer.status()));
+    }
+    answer.json().await.map_err(|_| Fault::NotUnderstood)
+}
+
+/// Sends on the answer as it arrives, without holding it in memory.
+async fn pass_on(mut request: RequestBuilder, headers: &HeaderMap) -> Response {
+    for name in [header::RANGE, header::IF_RANGE] {
+        if let Some(value) = headers.get(&name) {
+            request = request.header(name, value);
+        }
+    }
+    let answer = match request.send().await {
+        Ok(answer) => answer,
+        Err(e) => {
+            let refused = Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out.");
+            return Fault::Unreachable(e).unless_refused(refused).into_response();
+        }
+    };
+    let mut response = Response::builder().status(answer.status());
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_LENGTH,
+        header::CONTENT_RANGE,
+        header::ACCEPT_RANGES,
+        header::ETAG,
+        header::LAST_MODIFIED,
+    ] {
+        if let Some(value) = answer.headers().get(&name) {
+            response = response.header(name, value);
+        }
+    }
+    response
+        .body(Body::from_stream(answer.bytes_stream()))
+        .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+}
+
+fn is_about_certificate(error: &reqwest::Error) -> bool {
+    let mut cause = error.source();
+    while let Some(e) = cause {
+        if e.to_string().contains("certificate") {
+            return true;
+        }
+        cause = e.source();
+    }
+    false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn text(value: &str) -> Option<String> {
-        Some(value.to_owned())
-    }
-
-    #[test]
-    fn needs_both_settings_or_neither() {
-        assert!(Jellyfin::from_settings(None, None).unwrap().is_none());
-        assert!(Jellyfin::from_settings(text("http://jellyfin:8096"), None).is_err());
-        assert!(Jellyfin::from_settings(None, text("abc123")).is_err());
-        assert!(Jellyfin::from_settings(text("jellyfin:8096"), text("abc123")).is_err());
-        let server = Jellyfin::from_settings(text("http://jellyfin:8096/"), text("abc123"));
-        assert_eq!(server.unwrap().unwrap().url(), "http://jellyfin:8096");
-    }
-
-    #[test]
-    fn spots_addresses_that_mean_the_container() {
-        assert!(points_at_itself("http://localhost:8096"));
-        assert!(points_at_itself("http://127.0.0.1:8096"));
-        assert!(!points_at_itself("http://192.168.1.20:8096"));
-        assert!(!points_at_itself("http://jellyfin:8096"));
-    }
 
     #[test]
     fn reads_an_item_with_parts_missing() {

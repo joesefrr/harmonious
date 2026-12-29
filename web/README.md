@@ -1,44 +1,73 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). For now it is the W0 prototype: one page to test the glass and one to test the sound, served by the real container.
-
-**Keep it on your home network.** The prototype has no sign-in, so anyone who can open it can browse and play the music.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), and open the two test pages of the prototype (W0): one for the glass and one for the sound. Browsing and the player come next.
 
 ## Run it
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, and Git.
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, Git, and a Jellyfin 10.9+ server.
 
 1. Get the code:
 
    ```
-   git clone -b dockerbuild-xol48m https://github.com/joesefrr/harmonious.git
+   git clone -b dockerbuild https://github.com/joesefrr/harmonious.git
    cd harmonious/web
    ```
 
-2. In Jellyfin, open **Dashboard → API Keys**, add one named `harmonious-test`, and copy it.
-
-3. Copy `.env.example` to `.env`, and fill in the two settings:
+2. Copy `.env.example` to `.env`, and set your Jellyfin server's address:
 
    ```
    JELLYFIN_URL=http://192.168.1.20:8096
-   JELLYFIN_API_KEY=your key
    ```
 
-   Use the server's network address, not `localhost`: inside a container that means the container itself. If Jellyfin runs on the same machine, `http://host.docker.internal:8096` works too. Without a Jellyfin server, skip this step; the tests then use invented covers and built-in sounds.
+   Use the server's network address, not `localhost`: inside a container that means the container itself. If Jellyfin runs on the same machine, `http://host.docker.internal:8096` works too. If you leave it out, everyone types an address when signing in.
 
-4. Start it. The first build takes a few minutes.
+3. Start it. The first build takes a few minutes.
 
    ```
    docker compose up --build -d
    ```
 
-5. Open <http://localhost:8080>. It should say "Connected to Jellyfin." On a phone, use the machine's network address, such as `http://192.168.1.20:8080`.
+4. Open <http://localhost:8080>, or on another device the machine's network address, such as `http://192.168.1.20:8080`. Sign in with a Quick Connect code or your Jellyfin username and password.
 
-If something is wrong, `docker compose logs` says what. `docker compose down` stops it. Delete the API key in Jellyfin when you are done.
+If something is wrong, `docker compose logs` says what. `docker compose down` stops it and keeps everyone signed in; adding `--volumes` forgets them.
+
+### Settings
+
+All are optional, and go in `.env`.
+
+| Setting | What it does |
+| --- | --- |
+| `JELLYFIN_URL` | Fixes the Jellyfin server. Set this if Harmonious can be reached from the internet, as otherwise visitors can use it to look for servers on your network. Changing it signs everyone out |
+| `HARMONIOUS_SECRET` | Encrypts the kept sign-ins. Without it, the key is in the data volume beside them, so a copy of the volume is enough to use them. Keep it somewhere else, and at least 16 characters long. Changing it signs everyone out |
+| `HARMONIOUS_SECRET_FILE` | A file that holds the secret, for Docker secrets. Add it to `compose.yaml` yourself |
+| `HARMONIOUS_TRUSTED_PROXIES` | See [HTTPS](#https) |
+| `HARMONIOUS_PORT` | The port on your machine, 8080 unless set |
+
+To keep the data in a folder of the machine instead of a volume, that folder has to belong to user 65532: `sudo chown 65532:65532 the-folder`.
+
+If a copy of the data and its key gets out, open **Dashboard → Devices** in Jellyfin and delete the devices whose app is Harmonious Web. That ends their sign-ins.
+
+### HTTPS
+
+Put a reverse proxy in front, such as [Caddy](https://caddyserver.com). With its container in the same compose file, this is its whole `Caddyfile`:
+
+```
+music.example.com {
+    reverse_proxy harmonious:8080
+}
+```
+
+Then tell Harmonious to believe what the proxy says about visitors, by setting its address or range. Docker's networks are usually within `172.16.0.0/12`; `docker network inspect` shows yours.
+
+```
+HARMONIOUS_TRUSTED_PROXIES=172.16.0.0/12
+```
+
+Without this, cookies aren't marked as secure, and wrong passwords from one visitor count against everybody. Trust only proxies you run, and once HTTPS works, take out the `ports` line of `harmonious`, so that nobody can go around the proxy.
 
 ## Test it
 
-Each page has a button that copies its results.
+Sign in first to test with your own covers and songs; the pages also work without, with invented ones. Each page has a button that copies its results.
 
 ### Glass, about 2 minutes per device
 
@@ -69,10 +98,12 @@ Needs Rust and Node 22 or newer.
 
 | Where | What |
 | --- | --- |
-| `server/` | Rust: serves the interface, and fetches from Jellyfin |
+| `server/` | Rust: serves the interface, keeps sign-ins, and talks to Jellyfin |
 | `ui/` | Svelte and TypeScript: the pages |
 
-Run `cargo run` in `server/`, and `npm install` and then `npm run dev` in `ui/`. Vite prints the address to open; it passes `/api` on to the Rust server and updates as you edit.
+Run `cargo run` in `server/`, and `npm install` and then `npm run dev` in `ui/`. Vite prints the address to open; it passes `/api` on to the Rust server and updates as you edit. The server reads the same settings from its environment, and keeps its data in `web/data`.
+
+`ui/src/lib/types.ts` is made from the Rust types by `cargo test`. Commit it when it changes.
 
 Checks, which also run on GitHub:
 
