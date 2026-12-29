@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import app.harmonious.tv.ui.components.IconAction
 import app.harmonious.tv.ui.components.Icons
 
-/** Play/Pause and the way to the player, at the top right of every browsing screen. */
+/** Play/Pause and the way to the player, at the top right of the home and library screens. */
 @Composable
 fun QuickActions(library: LibraryViewModel, player: PlayerViewModel, modifier: Modifier = Modifier) {
     val open = remember { FocusRequester() }

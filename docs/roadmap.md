@@ -123,6 +123,8 @@ Built in this order, after the version 1 milestones.
 
 **Done when:** music can be started, paused and opened from any browsing screen.
 
+**Changed after trying it:** the buttons are only on the home and library screens. On album, playlist, artist, search and settings screens they repeated the player bar at the bottom.
+
 ## M11: Add similar songs
 
 - A button on the player screen, always shown, that adds 20 similar songs to the end of the queue.

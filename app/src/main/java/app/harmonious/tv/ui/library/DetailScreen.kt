@@ -39,17 +39,7 @@ fun ColumnScope.Detail(
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(item.artUrl, item.title, 96.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        item.title,
-                        Modifier.weight(1f),
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    QuickActions(library, player)
-                }
+                Text(item.title, color = Color.White, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val count = items.total?.let { total ->
                     val noun = if (item.kind == Kind.ARTIST) "album" else "track"
                     "$total $noun${if (total == 1) "" else "s"}"
@@ -59,7 +49,7 @@ fun ColumnScope.Detail(
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 15.sp,
                 )
-                // Under the title, as together they are too wide to sit beside it.
+                // Under the title, so that a long one has the whole width.
                 if (item.kind != Kind.ARTIST) {
                     Row(
                         Modifier.padding(top = 4.dp),

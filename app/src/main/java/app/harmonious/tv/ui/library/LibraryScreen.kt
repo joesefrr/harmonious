@@ -89,7 +89,7 @@ fun LibraryScreen(
             when (screen) {
                 Screen.Home -> Home(glass, library, player)
                 Screen.Library -> Browse(glass, library, player, right)
-                Screen.Settings -> Settings(glass, library, player, session, onSignOut, onGlassTest)
+                Screen.Settings -> Settings(glass, library, session, onSignOut, onGlassTest)
                 is Screen.Detail -> Detail(glass, screen, library, player, right)
                 Screen.Search -> Search(glass, library, player, right)
                 Screen.NowPlaying -> NowPlayingScreen(glass, library, player)
