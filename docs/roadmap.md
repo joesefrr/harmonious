@@ -134,6 +134,8 @@ Built in this order, after the version 1 milestones.
 
 **Status:** closed. Checked on an Android 12 TV emulator against a real library; not yet checked on the test TV.
 
+# Version 1.2
+
 ## M12: Visualizer
 
 - Three styles that move with the music on the player screen and rest when paused:
