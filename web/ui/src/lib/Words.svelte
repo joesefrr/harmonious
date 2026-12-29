@@ -108,13 +108,14 @@
   .words::-webkit-scrollbar { display: none; }
   /* So that the first and the last line can reach the middle too. */
   .space { height: 50%; }
-  button:not(.btn) { display: block; width: 100%; max-width: 90%; padding: 9px 12px; border-radius: calc(16px * var(--round)); text-align: left; font-size: 1.45rem; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: rgba(255,255,255,.62); transform-origin: 0 50%; transition: color .3s, transform .45s var(--ease); overflow-wrap: anywhere; }
+  /* The line being sung grows by --grow; the width leaves room for that, so no line wraps anew. */
+  button:not(.btn) { --grow: 1.3; display: block; width: 100%; max-width: calc(99% / var(--grow)); padding: 12px; border-radius: calc(16px * var(--round)); text-align: left; font-size: 1.4rem; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: rgba(255,255,255,.4); transform-origin: 0 50%; transition: color .3s, transform .45s var(--ease); overflow-wrap: anywhere; }
   button:not(.btn):hover { color: #fff; }
   button:not(.btn):focus-visible { outline-offset: -3px; }
-  button[aria-current] { color: var(--accent); transform: scale(1.1); }
+  button[aria-current] { color: var(--accent); transform: scale(var(--grow)); }
   .centered button:not(.btn) { margin: 0 auto; text-align: center; transform-origin: 50% 50%; }
   .plain { padding: 22% 12px; display: grid; gap: 8px; font-size: 1.25rem; line-height: 1.4; overflow-wrap: anywhere; }
   .centered .plain { text-align: center; }
   .note { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; }
-  @media (max-width: 760px) { button:not(.btn) { font-size: 1.3rem; } }
+  @media (max-width: 760px) { button:not(.btn) { font-size: 1.2rem; } }
 </style>
