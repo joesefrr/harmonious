@@ -1,0 +1,225 @@
+# Harmonious Web: plan
+
+A web version of Harmonious, with a Rust server and a Svelte interface, run as one Docker container. It connects to a Jellyfin server like the TV app does, keeps the liquid glass look, and lets each user change how it looks, what is on it and how it plays.
+
+Status: proposed. Nothing is built yet.
+
+## What we are building
+
+- **It is a rewrite, not a port of the code.** The TV app is Kotlin, and its screens, player and glass shader use Android features. What carries over is the liquid glass idea, the behaviour and the pure logic, which has unit tests to port with it.
+- **The TV app stays.** The web version lives beside it in `web/`, sharing the docs and mockups.
+- **Sound plays in the browser**, not on the machine running Docker.
+- **It is designed for the browser.** It shares the TV app's liquid glass, not its layout. The look to build is the [mockup](mockups/web-home.html).
+- **Several people can use one container**, each signed in with their own Jellyfin account and with their own settings.
+
+Out of scope for the first version: video, offline downloads, editing metadata, playing without Jellyfin, and controlling one browser from another.
+
+## Architecture
+
+```
+Browser (Svelte and TypeScript)
+  screens, glass, queue, audio, visualizer
+        |  one address: pages, /api, audio, covers
+Container (Rust server)
+  sign-in, settings, art colours, streaming proxy  ->  /data (SQLite)
+        |  Jellyfin's API, with the user's token
+Jellyfin server
+```
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Server | Axum on Tokio, `reqwest` for Jellyfin | Handles streaming and many connections well |
+| Interface | Svelte 5 and TypeScript, built with Vite into static files | Small and light in the browser, with animation built in. Everything is behind a sign-in, so server rendering would add work for little gain |
+| Shared types | Generated from the Rust ones | The two sides can't drift apart |
+| Styles | Plain CSS with custom properties | User themes become changes to variables, with no rebuild |
+| Storage | SQLite in `/data` | No second container to run |
+| Jellyfin client | Our own, for about 20 endpoints | We use a small part of the API, already mapped out in `JellyfinClient.kt` |
+
+Roughly 70% of the code will be TypeScript, Svelte and CSS. The person maintaining this is learning both languages, so the server stays simple, outside packages are few, and a short guide in the repository explains how the parts fit together.
+
+### Why audio goes through our server
+
+The browser never talks to Jellyfin directly:
+
+- An `<audio>` element can't send the authorization header the TV app uses. The alternative puts the token in the URL, where it ends up in logs, and Jellyfin is phasing that out.
+- The visualizer and volume levelling can only read sound from another address if that address allows it. Otherwise they get silence.
+- Jellyfin can stay on the private network, and an HTTPS page can still use a plain HTTP Jellyfin.
+
+The cost is that all audio passes through the container. It is streamed through without being held in memory, and supports range requests so that seeking works.
+
+### Layout
+
+```
+web/
+  server/      Rust: Jellyfin client, sessions, proxy, cover colours
+  ui/          Svelte: screens, glass, player
+  docs/        how it fits together
+  Dockerfile
+  compose.yaml
+```
+
+## What carries over
+
+| TV app | Web version |
+| --- | --- |
+| `ServerAddress`, `QueueOrder`, `PlayQueue`, `AlphaIndex`, `Loudness`, `Lyrics`, `Spectrum` | `ServerAddress` in `server`, the rest in `ui`, ported with their tests |
+| `GlassTint`, and the blurring in `ScreenArt` | `server`: computed once per cover, then cached |
+| `JellyfinClient` | `server`: same queries, sort orders and limits |
+| `SessionStore` (Android Keystore) | `server`: token encrypted in SQLite; the browser gets only an `HttpOnly` cookie |
+| `Streaming`: which files play as they are | The browser reports the formats it can play, and the server decides per song |
+| `PlaybackService`, `QueueShuffle`, `Normalization`, `NetworkRecovery`, `PlaybackReporter` | `ui`: a player module that outlives page changes |
+| System media controls | The browser's Media Session: media keys and lock screen |
+| `AudioTap` | A Web Audio analyser feeding the ported `Spectrum`, so bars move the same way |
+| D-pad focus | Mouse, touch and keyboard, still with the white focus style |
+
+### Glass
+
+Clear panes over colourful artwork, with three levels picked by what the browser can do and a setting to override:
+
+| Level | How | Where |
+| --- | --- | --- |
+| Liquid | An SVG displacement filter that bends and slightly splits the light at the edges, from the idea in `LiquidShader.kt` | Chrome and Edge. Not Firefox; Safari needs checking |
+| Soft | `backdrop-filter: blur()` with the same lit rim | All current browsers |
+| Solid | A plain dark panel | Slow devices, reduced transparency, or by choice |
+
+- Glass is for what floats: navigation, player, menus and panels. Things in the page, such as song rows, only imitate it, so that scrolling stays quick.
+- Every pane dims what is behind it, so white text stays readable. Panels full of words are denser.
+- The page takes its colours from the current cover. They are drawn on a tiny canvas and stretched, and stand still when nothing plays.
+
+## Flexibility for users
+
+Settings are saved per Jellyfin user, so they follow a person between browsers. Glass level is saved per browser, as it depends on the device.
+
+**Look**
+- Glass level, frosting and corner roundness.
+- Background: tinted from the cover (default), a fixed colour or gradient, or the user's own picture.
+- Accent colour: white (default), from the cover, or chosen.
+- Text size, spacing (roomy or compact) and reduced motion.
+- Ready-made themes, plus save, export and import as a file.
+
+**Layout**
+- Home: choose, order and hide rows. Beyond the TV app's three: recently added, recently played, favorites, a playlist or a genre. The banner can be changed or hidden.
+- Navigation floats at the top on wide screens and at the bottom on phones.
+- Library as a list (default) or a grid of covers in a chosen size, with sorting and filters by genre, year and favorites.
+- Player: cover, lyrics and queue shown together on wide screens, each of which can be hidden.
+- Layouts for phones, tablets and desktops.
+
+**Playback**
+- Volume levelling: automatic (default), by song, by album or off.
+- Exact gapless, off by default because it uses more memory.
+- Crossfade, streaming quality limit, and how many similar songs to add.
+- Visualizer style, colour, sensitivity and number of bars, plus a full-screen mode.
+- Keyboard shortcuts that can be changed.
+
+**Also easier than on a TV:** drag to reorder the queue, select several songs at once, right-click menus, a link for every page, and saving the queue as a Jellyfin playlist.
+
+**Guard rail:** text stays readable whatever is chosen. The app darkens the background as needed, using the TV app's 4.5:1 contrast rule.
+
+## Docker
+
+```yaml
+services:
+  harmonious:
+    image: ghcr.io/joesefrr/harmonious-web:latest
+    ports: ["8080:8080"]
+    volumes: ["harmonious:/data"]
+    environment:
+      JELLYFIN_URL: http://jellyfin:8096
+    restart: unless-stopped
+volumes:
+  harmonious:
+```
+
+- **Image:** built in stages, ending in a small image with one program that contains the web files. Runs as a non-root user, has a health check, and is built for `amd64` and `arm64`.
+- **Server address:** `JELLYFIN_URL` fixes the server, and the sign-in screen skips asking. Without it, users type an address as on the TV.
+- **`localhost` means the container itself**, a common mix-up. The error for that address should suggest the machine's network address or `host.docker.internal`.
+- **Encryption key:** taken from `HARMONIOUS_SECRET`, or created in `/data` on first start.
+- **HTTPS** is left to a reverse proxy such as Caddy. Plain HTTP works on a home network, but installing it as an app needs HTTPS.
+
+### Security
+
+- Cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` over HTTPS. Requests that change something also have their origin checked.
+- The proxy accepts only item IDs, never addresses, so it can't be used to fetch other things.
+- Letting visitors type a server address lets them probe the private network. The README should recommend `JELLYFIN_URL` for anything reachable from the internet, and sign-in attempts are limited.
+- Every browser gets its own Jellyfin device ID. Jellyfin is reported to allow one token per device, so sharing an ID could sign other people out.
+
+## Risks
+
+1. **Gapless.** Browsers have no gapless playback for `<audio>`. By default two streaming players hand over to each other, which may leave a very short gap. Exact gapless, for neighbouring songs on an album, is an optional setting: a 4-minute song takes about 90 MB decoded, so at most two are held and very long tracks use the ordinary way.
+2. **iPhone and iPad.** Safari has a history of stopping processed audio, or not starting the next song, when the screen is locked. We may need a simpler player there, without the visualizer, levelling or true gapless.
+3. **Seeking in converted songs.** The TV app uses HLS, which not every browser plays. Converting to a plain stream works everywhere, but seeking means asking Jellyfin for a new stream from that point.
+4. **Glass speed.** Many blurred panels are slow on weak graphics. Blur is kept to panels, never list rows, and falls back to Solid when frames are slow.
+5. **Two languages.** Player and queue logic is in TypeScript and server logic in Rust. Generated types and tests on both sides keep them in step.
+
+## Staying light
+
+Target to measure from W0 on: under 150 MB for the browser tab in normal playback. This is a goal, not yet a measurement.
+
+- Stream songs; decode whole ones only when exact gapless is on.
+- Send covers sized to fit, and load only those near the screen.
+- Draw only the visible rows of long lists.
+- Blur a few panels, never list rows. Solid doubles as a light mode.
+- Stop the visualizer when it is off or the tab is hidden.
+- The server passes audio through without holding whole songs.
+
+## Milestones
+
+As with the TV app, the biggest risks come first and each milestone ends with something that runs.
+
+### W0: Setup and prototype
+- Install Rust, Node and Docker on the development machine; none is there now.
+- Agree the look with a [mockup of sign-in and home](mockups/web-home.html).
+- A Rust server showing one Svelte page, a Dockerfile, and a CI build with tests and checks for both languages.
+- One page with the three glass levels over real covers.
+- One page testing audio: gapless, levelling, the analyser and a locked iPhone.
+
+**Done when:** the container serves both pages, memory use has been measured, and we have chosen the gapless method and what iPhones get.
+
+### W1: Core and sign-in
+- Port the pure logic and its tests.
+- Jellyfin client, Quick Connect and password sign-in, sessions and sign out.
+
+**Done when:** two people can be signed in at once, and stay signed in after the container restarts.
+
+### W2: Playback
+- Audio and cover proxy, format detection, and conversion with seeking.
+- Queue, shuffle, repeat, media keys, levelling, gapless, reconnecting and reporting plays to Jellyfin.
+
+**Done when:** an album plays through on desktop, without gaps when exact gapless is on, and its play counts are right in Jellyfin.
+
+### W3: Browsing
+- Home, Library, detail pages, search, A–Z jump and the mini player, in the mockup's look.
+- Long lists that stay smooth with thousands of songs; phone, tablet and desktop layouts; full keyboard use.
+
+**Done when:** any song can be found and played on a phone and a desktop, and Back returns to the same place.
+
+### W4: Player
+- Now playing, queue with dragging, synced lyrics, visualizer, favorites and similar songs.
+
+**Done when:** it does everything the TV app's player does.
+
+### W5: Flexibility
+- Settings storage, theme editor with live preview, home and layout options, library views, playback options and shortcuts.
+
+**Done when:** two users of one container can have clearly different setups that follow them to another browser, and resetting brings back the default look.
+
+### W6: Release
+- Accessibility, speed and security passes; Chrome, Firefox, Safari and Edge.
+- README with a compose file, and images published by tags such as `web-v1.0.0`. The TV app's release runs on `v*` tags, so the two don't clash.
+
+**Done when:** someone else can run the compose file and play music from their own server.
+
+W5's settings are designed into W3 and W4 from the start: every colour, size and layout choice is read from a variable or setting, not written into a screen.
+
+## Decisions
+
+**Decided:** a Rust server with a Svelte and TypeScript interface, starting from a mockup of sign-in and home.
+
+Still open:
+
+| Question | Assumed here |
+| --- | --- |
+| Does "more flexibility" mean the look, layout and playback options above? What matters most? | All of them, after the TV app's features are matched |
+| Same repository or a new one? | Same, in `web/` |
+| How important is an iPhone with its screen locked? | Best effort, decided in W0 |
+| Will it be reachable from the internet? | Home network first, but safe behind HTTPS |
