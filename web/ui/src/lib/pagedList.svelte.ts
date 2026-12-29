@@ -10,10 +10,17 @@ export interface Rows {
   at(index: number): LibraryItem | undefined;
   /** Says which items are on screen, up to but not including `to`. */
   need(from: number, to: number): void;
+  /** Those items, once all of them are here. Throws if they can't be had. */
+  range(from: number, to: number): Promise<readonly (LibraryItem | undefined)[]>;
 }
 
 /** A list that is all there. */
-export const rowsOf = (items: readonly LibraryItem[]): Rows => ({ total: items.length, at: index => items[index], need() {} });
+export const rowsOf = (items: readonly LibraryItem[]): Rows => ({
+  total: items.length,
+  at: index => items[index],
+  need() {},
+  range: async (from, to) => items.slice(from, to),
+});
 
 /**
  * A list of any length that loads only the pages being looked at. Its size is known after the first
@@ -23,7 +30,7 @@ export class PagedList implements Rows {
   total = $state<number | null>(null);
   problem = $state("");
   #pages = new SvelteMap<number, readonly LibraryItem[]>();
-  #loading = new Set<number>();
+  #loading = new Map<number, Promise<void>>();
   #wanted: [number, number] = [0, 1];
 
   #fetch: (start: number, limit: number) => Promise<Page>;
@@ -53,7 +60,13 @@ export class PagedList implements Rows {
 
   need(from: number, to: number) {
     this.#wanted = [from, to];
-    for (let page = Math.floor(from / this.#size); page * this.#size < to; page++) void this.#load(page);
+    void this.#loadAll(from, to);
+  }
+
+  async range(from: number, to: number) {
+    await this.#loadAll(from, to);
+    if (this.problem) throw new Error(this.problem);
+    return Array.from({ length: Math.max(0, to - from) }, (_, n) => this.at(from + n));
   }
 
   retry() {
@@ -63,9 +76,20 @@ export class PagedList implements Rows {
     this.need(from, to);
   }
 
-  async #load(page: number) {
-    if (this.#pages.has(page) || this.#loading.has(page)) return;
-    this.#loading.add(page);
+  async #loadAll(from: number, to: number) {
+    const pages: Promise<void>[] = [];
+    for (let page = Math.floor(from / this.#size); page * this.#size < to; page++) pages.push(this.#load(page));
+    await Promise.all(pages);
+  }
+
+  #load(page: number): Promise<void> {
+    if (this.#pages.has(page)) return Promise.resolve();
+    let loading = this.#loading.get(page);
+    if (!loading) this.#loading.set(page, (loading = this.#ask(page)));
+    return loading;
+  }
+
+  async #ask(page: number) {
     try {
       const { items, total } = await this.#fetch(page * this.#size, this.#size);
       this.#pages.set(page, items);

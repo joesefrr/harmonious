@@ -69,7 +69,7 @@
       <LongList {list} grid={kind === "artist"}>
         {#snippet row(one, index)}
           {#if kind === "artist"}<Card item={one} spot="album" />
-          {:else}<Line item={one} {index} spot="song" numbered={kind === "album"} albumBy={item?.by ?? ""} onplay={n => playFrom(detail.listing, list, n)} />{/if}
+          {:else}<Line item={one} {index} {list} spot="song" numbered={kind === "album"} albumBy={item?.by ?? ""} onplay={n => playFrom(detail.listing, list, n)} />{/if}
         {/snippet}
       </LongList>
     {/if}

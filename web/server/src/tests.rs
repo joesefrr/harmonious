@@ -10,7 +10,7 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -126,6 +126,19 @@ async fn items() -> Json<Value> {
     Json(json!({ "Items": [song(SONG, "flac"), song(OTHER, "ape")], "TotalRecordCount": 2 }))
 }
 
+/// Only one of the songs has lyrics.
+async fn lyrics(Path(id): Path<String>) -> Response {
+    if id != SONG {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(json!({ "Metadata": {}, "Lyrics": [{ "Text": "One", "Start": 15_000_000 }] })).into_response()
+}
+
+async fn mix(State(fake): Shared, uri: Uri, Query(query): Query<HashMap<String, String>>) -> Json<Value> {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), json!(query)));
+    items().await
+}
+
 async fn favorite(State(fake): Shared, method: Method, uri: Uri) -> Json<Value> {
     fake.lock().unwrap().heard.push((uri.path().to_owned(), json!(method.as_str())));
     Json(json!({ "IsFavorite": method == Method::POST }))
@@ -163,6 +176,8 @@ async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
         .route("/Items", get(items))
         .route("/UserFavoriteItems/{id}", post(favorite).delete(favorite))
         .route("/Audio/{id}/{file}", get(sound))
+        .route("/Audio/{id}/Lyrics", get(lyrics))
+        .route("/Songs/{id}/InstantMix", get(mix))
         .route("/Sessions/Playing", post(told))
         .route("/Sessions/Playing/{what}", post(told))
         .with_state(fake.clone());
@@ -415,6 +430,30 @@ async fn the_library_can_be_browsed() {
     let path = format!("/UserFavoriteItems/{SONG}");
     let heard = fake.lock().unwrap().heard.clone();
     assert_eq!(heard, [(path.clone(), json!("POST")), (path, json!("DELETE"))]);
+}
+
+#[tokio::test]
+async fn the_player_gets_lyrics_and_similar_songs() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    let words = format!("{server}/api/songs/{SONG}/lyrics");
+    let request = ann.client.get(&words);
+    assert_eq!(ann.send(request).await.0, StatusCode::UNAUTHORIZED);
+    ann.sign_in(&server, "ann", "right").await;
+
+    let request = ann.client.get(&words);
+    assert_eq!(ann.send(request).await.1, json!([{ "text": "One", "startMs": 1500.0 }]));
+    let request = ann.client.get(format!("{server}/api/songs/{OTHER}/lyrics"));
+    assert_eq!(ann.send(request).await, (StatusCode::OK, json!([])));
+
+    let request = ann.client.get(format!("{server}/api/songs/{SONG}/similar?limit=9000&can=flac/flac"));
+    let (_, songs) = ann.send(request).await;
+    assert_eq!((&songs[0]["song"]["direct"], &songs[1]["song"]["direct"]), (&json!(true), &json!(false)));
+    let heard = fake.lock().unwrap().heard.clone();
+    assert_eq!(heard[0].0, format!("/Songs/{SONG}/InstantMix"));
+    assert_eq!(heard[0].1["limit"], "500");
 }
 
 #[tokio::test]

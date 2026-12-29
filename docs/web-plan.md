@@ -2,7 +2,7 @@
 
 A web version of Harmonious, with a Rust server and a Svelte interface, run as one Docker container. It connects to a Jellyfin server like the TV app does, keeps the liquid glass look, and lets each user change how it looks, what is on it and how it plays.
 
-Status: W2 and W3 are done, and W0 and W1 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices, and W1 has to be tried behind an HTTPS proxy. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
+Status: W2 and W3 are done, and W0, W1 and W4 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices, and W1 has to be tried behind an HTTPS proxy. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
 
 ## What we are building
 

@@ -33,7 +33,7 @@ class Router {
 
   constructor() {
     this.key = Number((history.state as { key?: number } | null)?.key) || ++this.#last;
-    history.replaceState({ key: this.key }, "");
+    history.replaceState({ ...history.state, key: this.key }, "");
     history.scrollRestoration = "manual";
     addEventListener("popstate", event => {
       this.#leave();
@@ -50,15 +50,21 @@ class Router {
       return;
     }
     if (replace) {
-      history.replaceState({ key: this.key }, "", url);
+      history.replaceState({ ...history.state, key: this.key }, "", url);
       this.#show(this.key);
       scrollTo(0, 0);
     } else {
       this.#leave();
       const key = ++this.#last;
-      history.pushState({ key }, "", url);
+      history.pushState({ key, inside: true }, "", url);
       this.#show(key);
     }
+  }
+
+  /** Goes back to where this page was opened from. A page that was opened by its address goes to `otherwise`. */
+  back(otherwise: string) {
+    if ((history.state as { inside?: boolean } | null)?.inside) history.back();
+    else this.go(otherwise, true);
   }
 
   /** What `make` made the first time this visit asked for `name`. */

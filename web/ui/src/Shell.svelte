@@ -12,6 +12,8 @@
   import { playback } from "./lib/playback.svelte";
   import { router } from "./lib/router.svelte";
   import Scene from "./lib/Scene.svelte";
+  import Selected from "./lib/Selected.svelte";
+  import { selection } from "./lib/selection.svelte";
   import { session } from "./lib/session.svelte";
   import Tabs from "./lib/Tabs.svelte";
   import { explain } from "./lib/text";
@@ -19,7 +21,7 @@
   import Detail from "./pages/Detail.svelte";
   import Home from "./pages/Home.svelte";
   import Library from "./pages/Library.svelte";
-  import Listen from "./pages/Listen.svelte";
+  import Player from "./pages/Player.svelte";
   import Search from "./pages/Search.svelte";
 
   const { account }: { account: Account } = $props();
@@ -42,12 +44,16 @@
     void router.key;
     untrack(() => menu.close());
   });
+  $effect(() => {
+    // What is selected belongs to what the page shows.
+    void [router.key, router.path, router.query];
+    untrack(() => selection.clear());
+  });
 
   const arrive = (page: HTMLElement) => untrack(() => void router.arrive(page));
 
   function openAccount(button: HTMLElement) {
     menu.open([
-      { label: "Queue and playback", act: () => router.go("/listen") },
       { label: "Test the glass", act: () => location.assign("/glass") },
       { label: "Test the sound", act: () => location.assign("/audio") },
       { label: `Sign out ${account.userName}`, act: () => void session.end().catch(failure => say(explain(failure))) },
@@ -58,15 +64,18 @@
 <svelte:window onscroll={() => (scrolled = scrollY > 60)} />
 
 <Scene />
-<header>
-  <a class={["brand", { scrolled }]} href="/" aria-label="Harmonious, home"><Logo /></a>
-  <div class="nav"><Tabs items={places} current={place} label="Main" /></div>
-  <div class="mine capsule" {@attach glass(look.glass, look.frost)}>
-    <button class="icon" aria-haspopup="menu" aria-label="Account" title={`${account.userName} on ${account.serverName}`} onclick={event => openAccount(event.currentTarget)}>
-      <b>{(account.userName[0] ?? "?").toUpperCase()}</b>
-    </button>
-  </div>
-</header>
+<!-- The player covers everything, and has the same controls and more. -->
+{#if view.page !== "player"}
+  <header>
+    <a class={["brand", { scrolled }]} href="/" aria-label="Harmonious, home"><Logo /></a>
+    <div class="nav"><Tabs items={places} current={place} label="Main" /></div>
+    <div class="mine capsule" {@attach glass(look.glass, look.frost)}>
+      <button class="icon" aria-haspopup="menu" aria-label="Account" title={`${account.userName} on ${account.serverName}`} onclick={event => openAccount(event.currentTarget)}>
+        <b>{(account.userName[0] ?? "?").toUpperCase()}</b>
+      </button>
+    </div>
+  </header>
+{/if}
 
 {#key router.key}
   <main tabindex="-1" {@attach arrows} {@attach arrive}>
@@ -74,15 +83,15 @@
     {:else if view.page === "library"}<Library tab={view.tab} query={router.query} />
     {:else if view.page === "detail"}<Detail kind={view.kind} id={view.id} />
     {:else if view.page === "search"}<Search />
-    {:else if view.page === "listen"}<Listen />
+    {:else if view.page === "player"}<Player />
     {:else}
       <div class="page"><h1>There is no such page</h1><p class="lost"><a class="btn" href="/">Go to the home page</a></p></div>
     {/if}
   </main>
 {/key}
 
-<!-- The queue page has the same controls, and more. -->
-{#if playback.current && view.page !== "listen"}<MiniPlayer song={playback.current.song} />{/if}
+{#if playback.current && view.page !== "player"}<MiniPlayer song={playback.current.song} />{/if}
+{#if selection.size}<Selected raised={!!playback.current} />{/if}
 <Floating />
 
 <style>

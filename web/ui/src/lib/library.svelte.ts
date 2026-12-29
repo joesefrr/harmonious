@@ -1,10 +1,10 @@
 /** What can be done with music on any page: playing it, queueing it and marking it as a favorite. */
 import { SvelteMap } from "svelte/reactivity";
-import { getGenres, getItem as askItem, getPage as askPage, setFavorite, type Genre, type Kind, type LibraryItem, type List, type Listing, type Song } from "./api";
+import { getGenres, getItem as askItem, getPage as askPage, getSimilar, setFavorite, type Genre, type Kind, type LibraryItem, type List, type Listing, type Song } from "./api";
 import { menu, say, type Choice } from "./notices.svelte";
 import type { PagedList } from "./pagedList.svelte";
 import { playback } from "./playback.svelte";
-import { QUEUE_LIMIT } from "./playQueue";
+import { notQueued, QUEUE_LIMIT, SIMILAR_COUNT } from "./playQueue";
 import { router } from "./router.svelte";
 import { explain, plural } from "./text";
 
@@ -16,7 +16,14 @@ export const pageOf = (item: LibraryItem) => `/${item.kind}/${item.id}`;
 
 const SONGS: Record<Exclude<Kind, "song">, List> = { album: "album-songs", artist: "artist-songs", playlist: "playlist-songs" };
 
-const songsIn = (items: readonly LibraryItem[]) => items.flatMap(({ song }) => song ?? []);
+/** The items that songs came from, so that the player knows their artists and whether they are favorites. */
+const known = new WeakMap<Song, LibraryItem>();
+export const itemOf = (song: Song) => known.get(song);
+
+const songsIn = (items: readonly LibraryItem[]) => items.flatMap(item => {
+  if (item.song) known.set(item.song, item);
+  return item.song ?? [];
+});
 
 /** The songs an item stands for: itself, or those on it. */
 async function songsOf(item: LibraryItem): Promise<Song[]> {
@@ -66,12 +73,42 @@ export function playFrom(listing: Listing, list: PagedList, index: number) {
   );
 }
 
-export function queue(item: LibraryItem, next: boolean) {
-  void withSongs(() => songsOf(item), songs => {
-    if (next) playback.playNext(songs);
-    else playback.add(songs);
-    say(`${next ? "Playing next" : "Added to the queue"}: ${item.kind === "song" ? item.name : plural(songs.length, "song")}`);
-  }, false);
+function put(songs: readonly Song[], next: boolean) {
+  if (next) playback.playNext(songs);
+  else playback.add(songs);
+  say(`${next ? "Playing next" : "Added to the queue"}: ${songs.length === 1 ? songs[0]!.title : plural(songs.length, "song")}`);
+}
+
+export const queue = (item: LibraryItem, next: boolean) => void withSongs(() => songsOf(item), songs => put(songs, next), false);
+export const queueSongs = (items: readonly LibraryItem[], next: boolean) => put(songsIn(items), next);
+
+/** For which choice of music similar songs are being found. */
+let findingFor = -1;
+
+/** Adds songs like the current one to the end of the queue. */
+export async function addSimilar() {
+  const current = playback.current?.song;
+  if (!current || findingFor === asked) return;
+  const turn = findingFor = asked;
+  say("Finding similar songs…", true);
+  let outcome: string;
+  try {
+    // Enough that there are still new ones if every queued song comes back.
+    const found = await getSimilar(current.id, playback.entries.length + SIMILAR_COUNT, playback.can);
+    // They belong to the queue they were asked for, not to a new one.
+    if (turn !== asked || !playback.current) outcome = "";
+    else {
+      const songs = notQueued(songsIn(found), new Set(playback.entries.map(({ song }) => song.id)), SIMILAR_COUNT, song => song.id);
+      if (songs.length) playback.add(songs);
+      outcome = songs.length ? `Added ${plural(songs.length, "similar song")}` : "No more similar songs to add";
+    }
+  } catch (failure) {
+    outcome = explain(failure);
+  }
+  if (findingFor === turn) {
+    findingFor = -1;
+    say(outcome);
+  }
 }
 
 class Favorites {
@@ -126,22 +163,24 @@ export const genres = new Genres();
 function choicesFor(item: LibraryItem): Choice[] {
   const choices: Choice[] = [{ label: "Play", act: () => void playItem(item) }];
   if (item.kind !== "song") choices.push({ label: "Shuffle", act: () => void shuffleItem(item) });
-  choices.push(
-    { label: "Play next", act: () => queue(item, true) },
-    { label: "Add to queue", act: () => queue(item, false) },
-    { label: favorites.has(item) ? "Remove from favorites" : "Add to favorites", act: () => void favorites.toggle(item) },
-  );
+  choices.push({ label: "Play next", act: () => queue(item, true) }, { label: "Add to queue", act: () => queue(item, false) });
+  return [...choices, ...aboutItem(item)];
+}
+
+/** What a menu offers wherever the item is, also in the queue. */
+export function aboutItem(item: LibraryItem): Choice[] {
+  const choices: Choice[] = [{ label: favorites.has(item) ? "Remove from favorites" : "Add to favorites", act: () => void favorites.toggle(item) }];
   const { artistId } = item, albumId = item.song?.albumId;
   if (albumId) choices.push({ label: "Go to album", act: () => router.go(`/album/${albumId}`) });
   if (artistId && item.kind !== "artist") choices.push({ label: "Go to artist", act: () => router.go(`/artist/${artistId}`) });
   return choices;
 }
 
-export const openMenu = (item: LibraryItem, at: HTMLElement | MouseEvent) => menu.open(choicesFor(item), at);
+export const openMenu = (item: LibraryItem, at: HTMLElement | MouseEvent, more: readonly Choice[] = []) => menu.open([...choicesFor(item), ...more], at);
 
 /** For right-clicks, which replace the browser's own menu. */
-export function rightClick(item: LibraryItem | undefined, event: MouseEvent) {
+export function rightClick(item: LibraryItem | undefined, event: MouseEvent, more: readonly Choice[] = []) {
   if (!item) return;
   event.preventDefault();
-  openMenu(item, event);
+  openMenu(item, event, more);
 }

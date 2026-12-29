@@ -1,7 +1,7 @@
 /** Everything the page asks of our server. The types come from the Rust code: see types.ts. */
-import type { Account, Albums, Favorite, FindServer, Genre, LibraryItem, List, Page, PasswordSignIn, QuickConnectCode, Report, ServerInfo, Song, Sort, Status, Track } from "./types";
+import type { Account, Albums, Favorite, FindServer, Genre, LibraryItem, List, LyricLine, Page, PasswordSignIn, QuickConnectCode, Report, ServerInfo, Sort, Status, Track } from "./types";
 
-export type { Account, Album, Albums, Genre, Kind, LibraryItem, List, Page, Sort, ServerInfo, Song, Status, Track } from "./types";
+export type { Account, Album, Albums, Genre, Kind, LibraryItem, List, LyricLine, Page, Sort, ServerInfo, Song, Status, Track } from "./types";
 
 /** A problem with a message that can be shown on screen as it is. */
 export class ApiError extends Error {
@@ -87,9 +87,12 @@ export const getGenres = () => browse<Genre[]>("/api/genres");
 export const setFavorite = (id: string, favorite: boolean) =>
   send<void>(`/api/favorites/${encodeURIComponent(id)}`, { favorite } satisfies Favorite);
 
+/** Empty for a song without lyrics. */
+export const getLyrics = (song: string) => browse<LyricLine[]>(`/api/songs/${encodeURIComponent(song)}/lyrics`);
 /** `can` is what this browser plays: see formats.ts. */
-export const getSongs = (album: string, can: string) =>
-  ask<Song[]>(`/api/albums/${encodeURIComponent(album)}/songs?can=${encodeURIComponent(can)}`);
+export const getSimilar = (song: string, limit: number, can: string) =>
+  browse<LibraryItem[]>(`/api/songs/${encodeURIComponent(song)}/similar?limit=${limit}&can=${encodeURIComponent(can)}`);
+
 /** Goes out even while the page is closing. */
 export const report = (what: Report) =>
   ask<void>("/api/playing", {

@@ -56,5 +56,7 @@
   .menu button:hover, .menu button:focus-visible { background: rgba(255,255,255,.2); outline: 0; }
   .say { position: fixed; z-index: 40; left: 50%; bottom: 112px; translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px; border-radius: 24px; background: #fff; color: #0b0912; font-weight: 600; font-size: .93rem; text-align: center; animation: pop .35s var(--spring); }
   @keyframes pop { from { opacity: 0; transform: scale(.86); } }
-  @media (max-width: 760px) { .say { bottom: 160px; } }
+  /* Clear of the seek bar in the full player. */
+  :global(:root:has(.full)) .say { bottom: 156px; }
+  @media (max-width: 760px) { .say { bottom: 160px; } :global(:root:has(.full)) .say { bottom: 208px; } }
 </style>

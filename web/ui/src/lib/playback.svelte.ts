@@ -5,6 +5,7 @@ import { playable } from "./formats";
 import { normalizedVolume } from "./loudness";
 import { connectMediaKeys, showSong, showState } from "./mediaKeys";
 import { Queue, type Entry, type Repeat } from "./queue";
+import { recall, remember } from "./remember";
 import { Reporter } from "./reporter";
 import type { Song } from "./types";
 
@@ -13,27 +14,21 @@ const RESTART_SECONDS = 3;
 
 const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-/** Settings are kept in this browser, until W5 keeps them for each person. */
-function remembered(name: string, otherwise: boolean): boolean {
-  try {
-    const value = localStorage.getItem(`harmonious.${name}`);
-    return value === null ? otherwise : value === "on";
-  } catch {
-    return otherwise;
-  }
-}
+const isOn = (name: string, otherwise: boolean) => (recall(name) ?? (otherwise ? "on" : "off")) === "on";
+const toWord = (on: boolean) => (on ? "on" : "off");
 
-function remember(name: string, on: boolean) {
-  try {
-    localStorage.setItem(`harmonious.${name}`, on ? "on" : "off");
-  } catch {
-    // Private windows may refuse; then it lasts as long as the page.
-  }
+function rememberedVolume(): number {
+  const volume = parseFloat(recall("volume") ?? "1");
+  return volume >= 0 && volume <= 1 ? volume : 1;
 }
 
 class Playback {
-  /** Exact gapless needs two songs at once, which iPhones don't allow when locked. */
+  /** Exact gapless needs two songs at once, which iPhones don't allow when locked. There the sound
+      also isn't touched, so the visualizer can't hear it. */
   readonly canExact = !isIPhone && "AudioContext" in window;
+  readonly canVisualize = this.canExact;
+  /** iPhones leave the volume to their buttons. */
+  readonly hasVolume = !isIPhone;
   /** What this browser can play, for the server. */
   readonly can = playable(type => new Audio().canPlayType(type));
 
@@ -47,8 +42,11 @@ class Playback {
   shuffled = $state(false);
   repeat = $state<Repeat>("off");
   trouble = $state<string | null>(null);
-  levelling = $state(remembered("levelling", true));
-  exact = $state(remembered("exact", false));
+  levelling = $state(isOn("levelling", true));
+  exact = $state(isOn("exact", false));
+  /** From 0 to 1. */
+  volume = $state(rememberedVolume());
+  muted = $state(false);
 
   #queue = new Queue();
   /** The queue played to its end, so there is nothing to resume. */
@@ -69,8 +67,16 @@ class Playback {
   constructor() {
     connectMediaKeys(this);
     if (this.exact) this.#engine.setExact(true);
+    this.#applyVolume();
     addEventListener("pagehide", () => this.#reporter.leave());
   }
+
+  /** Where the song is right now; `position` follows a few times a second. */
+  positionNow() { return this.#finished ? 0 : this.#engine.position(); }
+
+  /** For the visualizer; null while there is nothing to hear. */
+  get analyser() { return this.#engine.analyser; }
+  listen() { return this.#engine.listen(); }
 
   /** Call from a tap or click when the songs to play still have to be asked for. */
   unlock() { this.#engine.unlock(); }
@@ -163,13 +169,33 @@ class Playback {
     this.#edited();
   }
 
+  setVolume(volume: number) {
+    this.volume = volume;
+    this.muted = false;
+    remember("volume", String(volume));
+    this.#applyVolume();
+  }
+
+  toggleMute() {
+    // Unmuting has to be heard, also when it was turned all the way down.
+    if (!this.volume) return this.setVolume(0.5);
+    this.muted = !this.muted;
+    this.#applyVolume();
+  }
+
+  #applyVolume() {
+    if (this.hasVolume) this.#engine.setVolume(this.muted ? 0 : this.volume);
+  }
+
   setLevelling(on: boolean) {
-    remember("levelling", (this.levelling = on));
+    this.levelling = on;
+    remember("levelling", toWord(on));
     this.#engine.refresh();
   }
 
   setExact(on: boolean) {
-    remember("exact", (this.exact = on));
+    this.exact = on;
+    remember("exact", toWord(on));
     this.#engine.setExact(on);
   }
 

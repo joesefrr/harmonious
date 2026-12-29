@@ -124,9 +124,9 @@ export class WholeVoice implements Voice {
   #wanted = false;
   #download = new AbortController();
 
-  constructor(private context: AudioContext, readonly song: Song, readonly converted: boolean, private events: VoiceEvents) {
+  constructor(private context: AudioContext, output: AudioNode, readonly song: Song, readonly converted: boolean, private events: VoiceEvents) {
     this.#level = context.createGain();
-    this.#level.connect(context.destination);
+    this.#level.connect(output);
     void this.#load();
   }
 

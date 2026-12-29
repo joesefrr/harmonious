@@ -1,6 +1,6 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), and browse, search and play your music (W2 and W3). The queue is still on a plain page; the full player comes next. The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), and open the full player with lyrics, the queue and a visualizer (W4). The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
 
 ## Run it
 
@@ -78,13 +78,22 @@ Without this, cookies aren't marked as secure, and wrong passwords from one visi
 
 ### Playing albums, on a computer
 
-The queue and its options are under **Queue and playback** in the account menu, or a press on the player at the bottom.
+Press the song in the player at the bottom to open the full player. Its options, such as **Exact gapless**, are behind the sliders button at the top right.
 
 1. Play an album to the end. In Jellyfin, each song's play count should go up by one, and **Dashboard** should show what is playing.
 2. Do it again with **Exact gapless** on, using an album whose songs run into each other. Listen for gaps.
 3. Play something your browser can't, such as WMA or DSD. It should say "Converted by Jellyfin"; drag the slider and check that it plays from there.
-4. Try the media keys, **Shuffle**, **Repeat** and moving songs in the queue.
+4. Try the media keys, **Shuffle** and **Repeat**.
 5. While a song plays, restart Jellyfin. The music should carry on by itself, within half a minute of Jellyfin being back.
+
+### The player, on a phone and a computer
+
+1. Open the player and try **Cover**, **Lyrics** and **Queue**. A computer shows them beside each other, a phone one at a time.
+2. Play a song with synced lyrics. The line being sung should be lit, and pressing a line should go there. Try a song with plain lyrics and one with none too.
+3. Drag songs in the queue by their handle, with a finger too. On a computer, Tab to a handle and use the up and down arrow keys.
+4. Press **Add similar songs** at the top of the queue. Jellyfin picks them.
+5. Go through the visualizers with the button at the top right, and leave one on while songs change, with **Exact gapless** on and off. The sound should never stop. If your device is set to reduce motion, the button is hidden.
+6. In a list of songs, press a cover to select its song, and Shift-press another to select everything between. On a phone, start with **Select** in the **⋯** menu. Then use the bar at the bottom.
 
 ### The test pages
 

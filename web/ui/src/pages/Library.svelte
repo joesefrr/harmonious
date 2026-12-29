@@ -135,7 +135,7 @@
             {#if look.library === "grid"}
               <Card {item} spot={tab} onplay={() => playFrom(listing, list, index)} />
             {:else}
-              <Line {item} {index} spot={tab} onplay={n => playFrom(listing, list, n)} />
+              <Line {item} {index} {list} spot={tab} onplay={n => playFrom(listing, list, n)} />
             {/if}
           {/snippet}
         </LongList>

@@ -52,6 +52,19 @@ song: Song | null, };
 
 export type List = "albums" | "artists" | "playlists" | "songs" | "album-songs" | "artist-albums" | "artist-songs" | "playlist-songs";
 
+/**
+ * One line of a song's words.
+ */
+export type LyricLine = { 
+/**
+ * Empty where nothing is sung.
+ */
+text: string, 
+/**
+ * When it is sung, in milliseconds; null where the lyrics aren't timed.
+ */
+startMs: number | null, };
+
 export type Moment = "start" | "progress" | "stop";
 
 /**

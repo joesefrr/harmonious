@@ -8,7 +8,7 @@ export type View =
   | { page: "library"; tab: Tab }
   | { page: "detail"; kind: "album" | "artist" | "playlist"; id: string }
   | { page: "search" }
-  | { page: "listen" }
+  | { page: "player" }
   | { page: "missing" };
 
 /** The prototype's pages load afresh, so that each test starts with clean memory. */
@@ -20,7 +20,7 @@ export function viewOf(path: string): View {
   if (!second) {
     if (!first) return { page: "home" };
     if (first === "library") return { page: "library", tab: "albums" };
-    if (first === "search" || first === "listen") return { page: first };
+    if (first === "search" || first === "player") return { page: first };
   }
   if (first === "library") {
     const tab = TABS.find(name => name === second);

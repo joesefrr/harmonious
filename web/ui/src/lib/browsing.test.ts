@@ -14,6 +14,7 @@ describe("addresses", () => {
     expect(viewOf("/library/songs")).toEqual({ page: "library", tab: "songs" });
     expect(viewOf(`/album/${ID}`)).toEqual({ page: "detail", kind: "album", id: ID });
     expect(viewOf("/search")).toEqual({ page: "search" });
+    expect(viewOf("/player")).toEqual({ page: "player" });
   });
   it("that mean nothing are said to be missing", () => {
     for (const path of ["/nothing", "/library/nothing", "/album", "/album/1", `/album/${ID}/more`, "/search/more"]) {

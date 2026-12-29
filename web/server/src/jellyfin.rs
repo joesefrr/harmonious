@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::{
     address::{self, MINIMUM_VERSION},
     formats::plays_as_is,
-    library::{Genre, Kind, LibraryItem, Listing, Page},
+    library::{Genre, Kind, LibraryItem, Listing, LyricLine, Page},
     music::{Moment, Report, Song},
     problem::Problem,
     store::{Session, random_id},
@@ -22,6 +22,7 @@ use crate::{
 
 /// Jellyfin counts time in ticks of 100 nanoseconds.
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
+const TICKS_PER_MS: f64 = 10_000.0;
 /// What every Jellyfin server tells anyone about itself.
 const PUBLIC_INFO: &str = "/System/Info/Public";
 
@@ -162,6 +163,32 @@ struct MediaStream {
     #[serde(rename = "Type")]
     kind: Option<String>,
     codec: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Lyrics {
+    #[serde(default)]
+    lyrics: Vec<Lyric>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Lyric {
+    text: Option<String>,
+    start: Option<i64>,
+}
+
+impl Lyrics {
+    /// None at all if there isn't a single word.
+    fn into_lines(self) -> Vec<LyricLine> {
+        let line = |lyric: Lyric| LyricLine {
+            text: lyric.text.unwrap_or_default().trim().to_owned(),
+            start_ms: lyric.start.map(|ticks| ticks as f64 / TICKS_PER_MS),
+        };
+        let lines: Vec<LyricLine> = self.lyrics.into_iter().map(line).collect();
+        if lines.iter().all(|line| line.text.is_empty()) { Vec::new() } else { lines }
+    }
 }
 
 /// What Jellyfin is told about a song that is playing.
@@ -428,6 +455,30 @@ impl Jellyfin {
     pub async fn set_favorite(&self, session: &Session, id: &str, favorite: bool) -> Result<(), Problem> {
         let method = if favorite { Method::POST } else { Method::DELETE };
         done(self.signed(method, session, &format!("/UserFavoriteItems/{id}"))).await
+    }
+
+    pub async fn lyrics(&self, session: &Session, id: &str) -> Result<Vec<LyricLine>, Problem> {
+        match json::<Lyrics>(self.signed(Method::GET, session, &format!("/Audio/{id}/Lyrics"))).await {
+            Ok(found) => Ok(found.into_lines()),
+            // How Jellyfin says that a song has none.
+            Err(Fault::Status(StatusCode::NOT_FOUND)) => Ok(Vec::new()),
+            Err(fault) => Err(fault.for_page()),
+        }
+    }
+
+    /// Songs like this one, which may be among them.
+    pub async fn similar(
+        &self,
+        session: &Session,
+        id: &str,
+        limit: u32,
+        can: &str,
+    ) -> Result<Vec<LibraryItem>, Problem> {
+        let query = [("limit", limit.to_string()), ("fields", "MediaSources".to_owned())];
+        let request = self.signed(Method::GET, session, &format!("/Songs/{id}/InstantMix")).query(&query);
+        let found: Items = json(request).await.map_err(Fault::for_page)?;
+        let items = found.items.into_iter().map(|item| item.into_library_item(can));
+        Ok(items.filter(|item| item.kind == Kind::Song).collect())
     }
 
     /// The same for the test pages.
@@ -705,6 +756,18 @@ mod tests {
         let song = item(r#"{"Id":"s","Type":"Audio","Name":"One","AlbumArtist":"Ann"}"#);
         assert_eq!((song.kind, song.by.as_str()), (Kind::Song, "Ann"));
         assert!(song.song.is_some() && !song.favorite);
+    }
+
+    #[test]
+    fn reads_lyrics() {
+        let lines = |text: &str| serde_json::from_str::<Lyrics>(text).unwrap().into_lines();
+        let timed = lines(
+            r#"{"Metadata":{},"Lyrics":[{"Text":" One ","Start":15000000},{"Text":"","Start":20000000}]}"#,
+        );
+        assert_eq!(timed[0], LyricLine { text: "One".into(), start_ms: Some(1500.0) });
+        assert_eq!(timed[1], LyricLine { text: String::new(), start_ms: Some(2000.0) });
+        assert_eq!(lines(r#"{"Lyrics":[{"Text":"One"}]}"#)[0].start_ms, None);
+        assert!(lines(r#"{"Lyrics":[{"Text":" "},{}]}"#).is_empty());
     }
 
     #[test]

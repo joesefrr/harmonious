@@ -15,7 +15,7 @@
     <h2>{title}</h2>
     <LongList {list}>
       {#snippet row(item, index)}
-        <Line {item} {index} spot={title} onplay={n => playSongs(items, n)} />
+        <Line {item} {index} {list} spot={title} onplay={n => playSongs(items, n)} />
       {/snippet}
     </LongList>
   </section>

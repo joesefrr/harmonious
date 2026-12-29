@@ -1,4 +1,4 @@
-//! What the browsing pages ask for: lists of music, one item of it, genres and favorites.
+//! What the pages ask for: lists of music, one item of it, genres, favorites, and the words of a song.
 
 use std::sync::Arc;
 
@@ -69,6 +69,17 @@ pub struct Genre {
     pub name: String,
 }
 
+/// One line of a song's words.
+#[derive(Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct LyricLine {
+    /// Empty where nothing is sung.
+    pub text: String,
+    /// When it is sung, in milliseconds; null where the lyrics aren't timed.
+    pub start_ms: Option<f64>,
+}
+
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
 struct Favorite {
@@ -128,6 +139,14 @@ pub struct Listing {
 
 #[derive(Deserialize)]
 struct Playable {
+    #[serde(default)]
+    can: String,
+}
+
+#[derive(Deserialize)]
+struct Similar {
+    #[serde(default)]
+    limit: u32,
     #[serde(default)]
     can: String,
 }
@@ -225,6 +244,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/library/{id}", get(item))
         .route("/genres", get(genres))
         .route("/favorites/{id}", post(favorite))
+        .route("/songs/{id}/lyrics", get(lyrics))
+        .route("/songs/{id}/similar", get(similar))
 }
 
 async fn list(
@@ -260,6 +281,26 @@ async fn favorite(
     let session = allowed(&app, &visitor, &id)?;
     app.jellyfin.set_favorite(&session, &id, wanted.favorite).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Empty for a song without lyrics.
+async fn lyrics(
+    State(app): Shared,
+    visitor: Visitor,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<LyricLine>>, Problem> {
+    let session = allowed(&app, &visitor, &id)?;
+    app.jellyfin.lyrics(&session, &id).await.map(Json)
+}
+
+async fn similar(
+    State(app): Shared,
+    visitor: Visitor,
+    Path(id): Path<String>,
+    Query(asked): Query<Similar>,
+) -> Result<Json<Vec<LibraryItem>>, Problem> {
+    let session = allowed(&app, &visitor, &id)?;
+    app.jellyfin.similar(&session, &id, asked.limit.clamp(1, MOST), &asked.can).await.map(Json)
 }
 
 #[cfg(test)]

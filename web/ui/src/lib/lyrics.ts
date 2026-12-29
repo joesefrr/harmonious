@@ -1,8 +1,4 @@
-/** One line of a song's words. `startMs` is null where the lyrics aren't timed. */
-export interface LyricLine {
-  text: string;
-  startMs: number | null;
-}
+import type { LyricLine } from "./types";
 
 /** True when every line says when it is sung, so the words can follow the song. */
 export const isSynced = (lines: readonly LyricLine[]) => lines.length > 0 && lines.every(line => line.startMs !== null);

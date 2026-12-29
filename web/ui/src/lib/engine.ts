@@ -6,6 +6,7 @@
  * With `exact` on, neighbouring songs of an album are decoded whole and joined to the sample.
  * iPhones get a single element, as they may not start a second one while locked.
  */
+import { Output } from "./output";
 import type { Entry } from "./queue";
 import { remedyFor, retryDelayMs } from "./reconnect";
 import { StreamedVoice, WholeVoice, type Voice, type VoiceEvents } from "./voices";
@@ -43,7 +44,9 @@ interface Part {
 
 export class Engine implements VoiceEvents {
   #elements: HTMLAudioElement[];
-  #context: AudioContext | null = null;
+  /** Made once something needs it: exact gapless or the visualizer. */
+  #output: Output | null = null;
+  #volume = 1;
   #now: Part | null = null;
   #next: Part | null = null;
   /** The song before, while its last moment is still heard. */
@@ -68,8 +71,9 @@ export class Engine implements VoiceEvents {
   #resumeAt = 0;
   #trouble = noTrouble();
 
-  constructor(private host: Host, private canExact: boolean) {
-    this.#elements = Array.from({ length: canExact ? 2 : 1 }, () => {
+  /** `canProcess` says whether sound may go through Web Audio, and two elements may take turns. */
+  constructor(private host: Host, private canProcess: boolean) {
+    this.#elements = Array.from({ length: canProcess ? 2 : 1 }, () => {
       const audio = new Audio();
       audio.preload = "auto";
       return audio;
@@ -86,6 +90,45 @@ export class Engine implements VoiceEvents {
   /** Whether the current song is decoded whole. */
   get whole() { return this.#now?.voice instanceof WholeVoice; }
   position() { return this.#broken ? this.#resumeAt : this.#now?.voice.position() ?? 0; }
+
+  /** What the visualizer listens to; null until `listen` has worked. */
+  get analyser() { return this.#output && this.#elements.every(audio => this.#output!.has(audio)) ? this.#output.analyser : null; }
+
+  /** Lets the visualizer hear the music. Call it again after a click if there is still no analyser. */
+  async listen() {
+    if (!this.canProcess || this.analyser) return;
+    const { context } = this.#output ??= new Output(this.#volume);
+    // While a song that is decoded whole is paused, the clock stands still on purpose.
+    if (context.state !== "running" && this.whole && !this.#wanted) return;
+    // Before the first click browsers keep this from running, and elements sent through it would be
+    // silent. The promise may then wait for a long time.
+    await context.resume();
+    if (context.state !== "running") return;
+    for (const audio of this.#elements) this.#output.route(audio);
+    this.#setVolumes();
+  }
+
+  /** From 0 to 1, on top of what evens out loudness. */
+  setVolume(volume: number) {
+    this.#volume = volume;
+    this.#output?.setVolume(volume);
+    this.#setVolumes();
+  }
+
+  #setVolumes() {
+    for (const part of [this.#now, this.#next]) if (part) this.#setVolumeOf(part);
+  }
+
+  #setVolumeOf({ entry, voice }: Part) {
+    const processed = voice instanceof WholeVoice || (voice instanceof StreamedVoice && this.#output?.has(voice.audio));
+    voice.setVolume(this.host.volume(entry) * (processed ? 1 : this.#volume));
+  }
+
+  /** Sound that goes through Web Audio is silent while its clock stands still. */
+  #play(voice: Voice) {
+    void this.#output?.context.resume();
+    voice.play();
+  }
 
   /** Call from a tap or click when its song still has to be asked for, so that it may start then. */
   unlock() {
@@ -114,7 +157,7 @@ export class Engine implements VoiceEvents {
     if (this.#broken) {
       this.#trouble.attempt = 0;
       this.#reload();
-    } else this.#now.voice.play();
+    } else this.#play(this.#now.voice);
     this.host.changed();
   }
 
@@ -149,7 +192,7 @@ export class Engine implements VoiceEvents {
   }
 
   setExact(on: boolean) {
-    this.#exact = on && this.canExact;
+    this.#exact = on && this.canProcess;
     // Songs that are playing carry on as they are; the change starts with the next one.
     this.#dropNext();
     this.refresh();
@@ -159,7 +202,7 @@ export class Engine implements VoiceEvents {
   refresh() {
     if (this.#next && this.#next.entry !== this.host.following()) this.#dropNext();
     this.#unprepared = null;
-    for (const part of [this.#now, this.#next]) part?.voice.setVolume(this.host.volume(part.entry));
+    this.#setVolumes();
   }
 
   // ---- Changing songs ----
@@ -182,8 +225,8 @@ export class Engine implements VoiceEvents {
 
   #start(part: Part) {
     this.#now = part;
-    part.voice.setVolume(this.host.volume(part.entry));
-    if (this.#wanted) part.voice.play();
+    this.#setVolumeOf(part);
+    if (this.#wanted) this.#play(part.voice);
     this.host.trouble(null);
     clearInterval(this.#tick);
     this.#tick = window.setInterval(() => this.#watch(), TICK_MS);
@@ -204,8 +247,8 @@ export class Engine implements VoiceEvents {
     const { song } = entry;
     const converted = !song.direct || this.#convert.has(song.id);
     if (this.#exact && this.#fitsWhole(entry) && this.host.partOfAlbum(entry)) {
-      this.#context ??= new AudioContext();
-      const voice = new WholeVoice(this.#context, song, converted, this);
+      const { context, input } = this.#output ??= new Output(this.#volume);
+      const voice = new WholeVoice(context, input, song, converted, this);
       if (at) voice.seek(at);
       return voice;
     }
@@ -245,7 +288,7 @@ export class Engine implements VoiceEvents {
     if (!early && current.song.seconds - voice.position() > PREPARE_SECONDS) return;
     if (!this.#freeElement()) return;
     this.#next = { entry, voice: this.#voice(entry, 0) };
-    this.#next.voice.setVolume(this.host.volume(entry));
+    this.#setVolumeOf(this.#next);
   }
 
   /** Joins the next song to this one, when both are decoded. */
@@ -372,8 +415,8 @@ export class Engine implements VoiceEvents {
     this.#dropNext();
     now.voice.dispose();
     this.#now = { entry: now.entry, voice: this.#stream(now.entry, this.#resumeAt) };
-    this.#now.voice.setVolume(this.host.volume(now.entry));
-    if (this.#wanted) this.#now.voice.play();
+    this.#setVolumeOf(this.#now);
+    if (this.#wanted) this.#play(this.#now.voice);
   }
 
   #stream(entry: Entry, at: number) {

@@ -4,15 +4,17 @@ class Message {
   text = $state("");
   #timer = 0;
 
-  say(text: string) {
+  /** With `stays`, it is there until another replaces it. */
+  say(text: string, stays = false) {
     this.text = text;
     clearTimeout(this.#timer);
+    if (stays) return;
     this.#timer = window.setTimeout(() => (this.text = ""), 3200);
   }
 }
 
 export const message = new Message();
-export const say = (text: string) => message.say(text);
+export const say = (text: string, stays = false) => message.say(text, stays);
 
 export interface Choice {
   label: string;

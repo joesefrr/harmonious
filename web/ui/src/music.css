@@ -65,6 +65,15 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 .line .icon { position: relative; z-index: 2; }
 .line .more { background: none; opacity: 1; }
 .line .more:hover { background: rgba(255,255,255,.16); }
+.line.chosen { background: rgba(255,255,255,.22); }
+/* The box to select a song with. It is over the cover or number, and there for as long as something is selected. */
+.line .tick { position: absolute; inset: 2px; opacity: 0; background: rgba(10,8,18,.72); }
+.line .tick:hover { background: rgba(10,8,18,.85); }
+.line:hover .tick, .line .tick:focus-visible, .line.choosing .tick { opacity: 1; }
+.tick::before { content: ""; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px #fff; }
+.tick[aria-checked=true]::before { background: #fff; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px #17131f; }
+/* Without a mouse, selecting begins in the menu. */
+@media (hover: none) { .line:not(.choosing) .tick { display: none; } }
 .line .heart { opacity: 0; }
 .line .heart[aria-pressed=true], .line:hover .heart, .line:focus-within .heart { opacity: 1; }
 
