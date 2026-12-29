@@ -5,7 +5,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -116,29 +119,40 @@ private fun Following(lyrics: Lyrics, player: PlayerViewModel) {
     }
     val list = rememberLazyListState()
     LaunchedEffect(line) {
-        // The line being sung sits a third of the way down.
-        val above = list.layoutInfo.viewportSize.height / 3
-        list.animateScrollToItem(line.coerceAtLeast(0), -above)
+        // The line being sung sits in the middle; before the singing starts, the first line waits there.
+        val index = line.coerceAtLeast(0)
+        // Wait for the line to be measured at its larger size.
+        withFrameNanos {}
+        fun shown() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        // A seek can land on a line that is off screen.
+        if (shown() == null) list.scrollToItem(index)
+        val item = shown() ?: return@LaunchedEffect
+        val middle = (list.layoutInfo.viewportStartOffset + list.layoutInfo.viewportEndOffset) / 2f
+        list.animateScrollBy(item.offset + item.size / 2f - middle)
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize().fadeEdges(),
-        state = list,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        userScrollEnabled = false,
-    ) {
-        itemsIndexed(lyrics.lines) { index, lyric ->
-            Text(
-                // A timed line with no words is a break in the singing.
-                lyric.text.ifEmpty { "♪" },
-                Modifier.fillMaxWidth(),
-                // People read ahead to sing along, so size and weight mark the line more than faintness does.
-                color = Color.White.copy(alpha = if (index == line) 1f else 0.8f),
-                fontSize = if (index == line) 30.sp else 22.sp,
-                lineHeight = if (index == line) 40.sp else 30.sp,
-                textAlign = TextAlign.Center,
-                fontWeight = if (index == line) FontWeight.Bold else FontWeight.Normal,
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().fadeEdges(),
+            state = list,
+            // Room above the first line and below the last, so that they can reach the middle too.
+            contentPadding = PaddingValues(vertical = maxHeight / 2),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            userScrollEnabled = false,
+        ) {
+            itemsIndexed(lyrics.lines) { index, lyric ->
+                Text(
+                    // A timed line with no words is a break in the singing.
+                    lyric.text.ifEmpty { "♪" },
+                    Modifier.fillMaxWidth(),
+                    // The other lines stay back, but readable enough to sing ahead.
+                    color = Color.White.copy(alpha = if (index == line) 1f else 0.4f),
+                    fontSize = if (index == line) 30.sp else 22.sp,
+                    lineHeight = if (index == line) 40.sp else 30.sp,
+                    textAlign = TextAlign.Center,
+                    fontWeight = if (index == line) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }
