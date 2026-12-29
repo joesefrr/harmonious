@@ -88,7 +88,7 @@ Clear panes over colourful artwork, with three levels picked by what the browser
 
 ## Flexibility for users
 
-Settings are saved per Jellyfin user, so they follow a person between browsers. Glass level is saved per browser, as it depends on the device.
+Settings are saved per Jellyfin server and user, so they follow a person between browsers, and people on different servers never share them. Glass level is saved per browser, as it depends on the device.
 
 **Look**
 - Glass level, frosting and corner roundness.
@@ -124,23 +124,28 @@ services:
     ports: ["8080:8080"]
     volumes: ["harmonious:/data"]
     environment:
-      JELLYFIN_URL: http://jellyfin:8096
+      JELLYFIN_URL: http://192.168.1.20:8096   # your Jellyfin server's address
     restart: unless-stopped
 volumes:
   harmonious:
 ```
 
-- **Image:** built in stages, ending in a small image with one program that contains the web files. Runs as a non-root user, has a health check, and is built for `amd64` and `arm64`.
+- **Image:** built in stages, ending in a small image with one program that contains the web files. Runs as a non-root user, and is built for `amd64` and `arm64`.
+- **Health check:** a command of the program itself, as the small image has no `curl` or shell. It checks only that Harmonious answers, so Jellyfin being down doesn't mark it unhealthy.
+- **Data folder:** the image creates `/data` owned by its user, which a named volume takes over. A folder from the host keeps its own owner, so the README gives the user ID to use, and the program stops with a clear message if it can't write there.
 - **Server address:** `JELLYFIN_URL` fixes the server, and the sign-in screen skips asking. Without it, users type an address as on the TV.
+- **Jellyfin in Docker too:** a name such as `http://jellyfin:8096` works only when both containers share a Docker network. The README shows both ways: Jellyfin in the same compose file, and joining the network of one that already runs.
 - **`localhost` means the container itself**, a common mix-up. The error for that address should suggest the machine's network address or `host.docker.internal`.
-- **Encryption key:** taken from `HARMONIOUS_SECRET`, or created in `/data` on first start.
+- **Encryption key:** taken from `HARMONIOUS_SECRET` or, for a Docker secret, the file named in `HARMONIOUS_SECRET_FILE`. With neither, one is created in `/data` on first start. Changing the key signs everyone out but keeps their settings.
 - **HTTPS** is left to a reverse proxy such as Caddy. Plain HTTP works on a home network, but installing it as an app needs HTTPS.
+- **Behind a proxy**, every request arrives over plain HTTP from the proxy's address. `HARMONIOUS_TRUSTED_PROXIES` lists the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed. It is empty by default, as otherwise anyone could fake them.
 
 ### Security
 
-- Cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` over HTTPS. Requests that change something also have their origin checked.
+- Cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` over HTTPS, including when a trusted proxy says the visitor used it. Requests that change something also have their origin checked.
 - The proxy accepts only item IDs, never addresses, so it can't be used to fetch other things.
-- Letting visitors type a server address lets them probe the private network. The README should recommend `JELLYFIN_URL` for anything reachable from the internet, and sign-in attempts are limited.
+- Letting visitors type a server address lets them probe the private network. The README should recommend `JELLYFIN_URL` for anything reachable from the internet, and sign-in attempts are limited by the visitor's address, which behind a proxy comes from the trusted one.
+- A key created in `/data` sits beside the tokens it encrypts, so a copy of the volume or a backup gives access to them. The README should recommend `HARMONIOUS_SECRET`, kept somewhere else, and say how to sign out devices in Jellyfin if a copy leaks.
 - Every browser gets its own Jellyfin device ID. Jellyfin is reported to allow one token per device, so sharing an ID could sign other people out.
 
 ## Risks
@@ -168,8 +173,10 @@ As with the TV app, the biggest risks come first and each milestone ends with so
 
 ### W0: Setup and prototype
 - Install Rust, Node and Docker on the development machine; none is there now.
-- Agree the look with a [mockup of sign-in and home](mockups/web-home.html).
+- Agree the look with a [clickable mockup](mockups/web-home.html) of sign-in, home, library, album, artist and playlist pages, search, the player and settings.
 - A Rust server showing one Svelte page, a Dockerfile, and a CI build with tests and checks for both languages.
+- Run the web build only when `web/` changes, and the TV app's build only when something outside `web/` and `docs/` does.
+- Add `web/`'s build output, `node_modules` and local data to `.gitignore`, and a `.dockerignore`.
 - One page with the three glass levels over real covers.
 - One page testing audio: gapless, levelling, the analyser and a locked iPhone.
 
@@ -179,7 +186,7 @@ As with the TV app, the biggest risks come first and each milestone ends with so
 - Port the pure logic and its tests.
 - Jellyfin client, Quick Connect and password sign-in, sessions and sign out.
 
-**Done when:** two people can be signed in at once, and stay signed in after the container restarts.
+**Done when:** two people can be signed in at once, and stay signed in after the container restarts, both directly and behind an HTTPS proxy.
 
 ### W2: Playback
 - Audio and cover proxy, format detection, and conversion with seeking.
