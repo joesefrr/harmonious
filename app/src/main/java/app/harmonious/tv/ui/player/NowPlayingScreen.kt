@@ -64,6 +64,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
     }
     LaunchedEffect(playing.id) { library.checkFavorite(playing.id) }
     val toggleLyrics = { library.showLyrics = !lyrics }
+    val addSimilar = { player.addSimilar(library::similarSongs) }
 
     if (lyrics) {
         // The words get the top of the screen, with the controls in a bar below them.
@@ -93,6 +94,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                         FavoriteAction(playing.id, library, player)
                         ModeAction(Icons.Lyrics, "Hide lyrics", true, toggleLyrics, Modifier.focusRequester(lyricsFocus))
                         IconAction(Icons.Queue, "Queue", library::showQueue, Modifier.focusRequester(queueFocus))
+                        IconAction(Icons.AddSimilar, "Add similar", addSimilar)
                     }
                 }
             }
@@ -134,6 +136,7 @@ fun ColumnScope.NowPlayingScreen(glass: Glass, library: LibraryViewModel, player
                         )
                         PillAction(Icons.Lyrics, "Lyrics", toggleLyrics, Modifier.focusRequester(lyricsFocus))
                         PillAction(Icons.Queue, "Queue", library::showQueue, Modifier.focusRequester(queueFocus))
+                        PillAction(Icons.AddSimilar, "Add similar", addSimilar)
                     }
                 }
             }

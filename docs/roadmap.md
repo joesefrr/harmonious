@@ -129,3 +129,5 @@ Built in this order, after the version 1 milestones.
 - Use Jellyfin's Instant Mix suggestions, skipping songs already queued.
 
 **Done when:** each press extends the queue without repeats, or says that there is nothing more to add.
+
+**Status:** closed. Checked on an Android 12 TV emulator against a real library; not yet checked on the test TV.

@@ -8,6 +8,13 @@ import kotlin.random.Random
 /** The most songs that are queued in one go. */
 const val QUEUE_LIMIT = 500
 
+/** How many songs one press of "Add similar" adds. */
+const val SIMILAR_COUNT = 20
+
+/** The first [limit] of [found] that aren't among the [queued] IDs, none of them twice. */
+fun <T> notQueued(found: List<T>, queued: Set<Any?>, limit: Int, id: (T) -> Any?): List<T> =
+    found.distinctBy(id).filter { id(it) !in queued }.take(limit)
+
 /**
  * [first] and then a mix of [pool], at most [limit] altogether. Nothing is queued twice. With no
  * [first], the mix is all there is.

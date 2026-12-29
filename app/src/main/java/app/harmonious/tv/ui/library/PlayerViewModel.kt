@@ -11,7 +11,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.harmonious.tv.data.SIMILAR_COUNT
 import app.harmonious.tv.data.Track
+import app.harmonious.tv.data.notQueued
 import app.harmonious.tv.playback.PlaybackService
 import app.harmonious.tv.playback.isNetworkError
 import app.harmonious.tv.playback.toMediaItem
@@ -57,6 +59,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
     private var noticeJob: Job? = null
     private var fetchJob: Job? = null
+    private var similarJob: Job? = null
 
     private val future = MediaController.Builder(
         application,
@@ -106,6 +109,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun play(tracks: List<Track>, startAt: Int = 0, shuffle: Boolean? = null) {
         // What was asked for last wins over anything still being fetched.
         fetchJob?.cancel()
+        cancelSimilar()
         error = null
         controller?.run {
             // With shuffle on, what was chosen plays first and the rest are shuffled after it.
@@ -155,9 +159,49 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         say("$done: ${if (tracks.size == 1) tracks.first().title else "${tracks.size} songs"}")
     }
 
-    fun say(message: String) {
+    /**
+     * Adds songs like the current one to the end of the queue. [fetch] is given that song's ID and how many
+     * to ask for. Pressing again before it has finished does nothing.
+     */
+    fun addSimilar(fetch: suspend (String, Int) -> List<Track>) {
+        if (similarJob?.isActive == true) return
+        val player = controller ?: return
+        val songId = player.currentMediaItem?.mediaId ?: return
+        // Enough that there are still new ones if every queued song comes back.
+        val limit = player.mediaItemCount + SIMILAR_COUNT
+        say(FINDING_SIMILAR, stays = true)
+        similarJob = viewModelScope.launch {
+            val found = try {
+                fetch(songId, limit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("Couldn't get similar songs from the server.")
+                return@launch
+            }
+            // The queue may have been edited while the server was answering.
+            val queued = List<Any?>(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toSet()
+            val added = notQueued(found, queued, SIMILAR_COUNT, Track::id)
+            if (added.isEmpty()) {
+                say("No more similar songs to add")
+                return@launch
+            }
+            player.addMediaItems(player.mediaItemCount, added.map { it.toMediaItem() })
+            say("Added ${added.size} similar song${if (added.size == 1) "" else "s"}")
+        }
+    }
+
+    /** Songs still being found belong to the queue they were asked for, not to a new one. */
+    private fun cancelSimilar() {
+        similarJob?.cancel()
+        if (notice == FINDING_SIMILAR) notice = null
+    }
+
+    /** With [stays], the message is left up until another replaces it. */
+    fun say(message: String, stays: Boolean = false) {
         notice = message
         noticeJob?.cancel()
+        if (stays) return
         noticeJob = viewModelScope.launch {
             delay(3_000)
             notice = null
@@ -226,6 +270,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stop() {
         fetchJob?.cancel()
+        cancelSimilar()
         controller?.run {
             stop()
             clearMediaItems()
@@ -272,5 +317,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         MediaController.releaseFuture(future)
+    }
+
+    private companion object {
+        const val FINDING_SIMILAR = "Finding similar songs…"
     }
 }

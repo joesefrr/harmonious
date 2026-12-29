@@ -17,6 +17,7 @@ import org.jellyfin.sdk.api.client.extensions.artistApi
 import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.instantMixApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.lyricApi
 import org.jellyfin.sdk.api.client.extensions.userDataApi
@@ -254,6 +255,18 @@ class JellyfinClient(context: Context) {
         val onHome = query == Query.MostPlayed || query == Query.Explore || query == Query.NewReleases
         val artWidth = if (onHome) CARD_ART else ROW_ART
         Page(result.items.map { item(api, it, hasAlac, artWidth) }, result.totalRecordCount)
+    }
+
+    /** Up to [limit] songs like [songId], as the server's Instant Mix picks them. It may include that song. */
+    suspend fun similarSongs(session: Session, songId: String, limit: Int): List<Track> = withContext(Dispatchers.IO) {
+        val api = api(session)
+        val found = api.instantMixApi.getInstantMixFromSong(
+            itemId = UUID.fromString(songId),
+            limit = limit,
+            fields = listOf(ItemFields.MEDIA_SOURCES),
+        ).content.items
+        val hasAlac = hasDecoder("audio/alac")
+        found.filter { it.type == BaseItemKind.AUDIO }.mapNotNull { item(api, it, hasAlac).track }
     }
 
     /** A random favorite song, or any song if none is a favorite; null if there are no songs. */

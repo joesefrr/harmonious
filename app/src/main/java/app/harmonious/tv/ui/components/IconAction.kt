@@ -89,7 +89,7 @@ fun PillAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: M
     Button(
         onClick = onClick,
         modifier = modifier.height(34.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         colors = ButtonDefaults.colors(
             containerColor = Color.White.copy(alpha = 0.12f),
             contentColor = Color.White,
@@ -99,7 +99,7 @@ fun PillAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: M
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text, fontSize = TextSize.caption)
+            Text(text, fontSize = TextSize.caption, maxLines = 1)
         }
     }
 }

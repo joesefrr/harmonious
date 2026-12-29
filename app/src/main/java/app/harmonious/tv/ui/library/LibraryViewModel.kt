@@ -271,6 +271,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Up to [limit] songs like [songId], for adding to the queue. */
+    suspend fun similarSongs(songId: String, limit: Int): List<Track> =
+        client.similarSongs(checkNotNull(session), songId, limit)
+
     /** Songs picked from the whole library, as many as are queued in one go. */
     suspend fun randomSongs(): List<Track> = songs(checkNotNull(session), Query.RandomSongs(), 0, QUEUE_LIMIT)
 
