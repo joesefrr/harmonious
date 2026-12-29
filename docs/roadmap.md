@@ -149,3 +149,5 @@ Built in this order, after the version 1 milestones.
 - Keep remote navigation smooth on the test TV.
 
 **Done when:** each style stays in time with the song on the test TV without making the remote feel slower.
+
+**Status:** closed. Checked and working.
