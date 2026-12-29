@@ -14,6 +14,7 @@ class SampleAlbum(val title: String, val artist: String, seed: Int, colors: IntA
     override val art: ImageBitmap
     override val blurred: ImageBitmap
     override val brightness: Float
+    override val color: Int = colors[1]
 
     init {
         val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)

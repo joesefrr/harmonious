@@ -42,7 +42,7 @@ class PlaybackService : MediaSessionService() {
                 spec
             }
         }
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, TappedRenderersFactory(this))
             .setMediaSourceFactory(
                 // More tries than usual, so a short drop is ridden out on what is already buffered.
                 DefaultMediaSourceFactory(dataSource)

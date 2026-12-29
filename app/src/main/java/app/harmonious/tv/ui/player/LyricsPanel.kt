@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,10 +26,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -60,7 +63,15 @@ private sealed interface Words {
 
 /** The words of the song playing: timed ones follow it, others are scrolled with up and down. */
 @Composable
-fun LyricsPanel(glass: Glass, library: LibraryViewModel, player: PlayerViewModel, songId: String, modifier: Modifier) {
+fun LyricsPanel(
+    glass: Glass,
+    library: LibraryViewModel,
+    player: PlayerViewModel,
+    songId: String,
+    modifier: Modifier,
+    /** Draws behind the words, over the whole of their box. */
+    behind: DrawScope.() -> Unit,
+) {
     // Starts over for each song, so one song's words are never shown against another.
     key(songId) {
         val words by produceState<Words>(Words.Loading) {
@@ -73,13 +84,16 @@ fun LyricsPanel(glass: Glass, library: LibraryViewModel, player: PlayerViewModel
             }
         }
 
-        glass.Panel(modifier, padding = 24.dp) {
-            when (val found = words) {
-                Words.Loading -> Note("Loading lyrics…")
-                Words.None -> Note("No lyrics for this song.")
-                Words.Failed -> Note("Couldn't load the lyrics from the server.")
-                is Words.Found ->
-                    if (found.lyrics.synced) Following(found.lyrics, player) else Plain(found.lyrics)
+        glass.Panel(modifier, padding = 0.dp) {
+            Box(Modifier.matchParentSize().drawBehind(behind))
+            Box(Modifier.padding(24.dp)) {
+                when (val found = words) {
+                    Words.Loading -> Note("Loading lyrics…")
+                    Words.None -> Note("No lyrics for this song.")
+                    Words.Failed -> Note("Couldn't load the lyrics from the server.")
+                    is Words.Found ->
+                        if (found.lyrics.synced) Following(found.lyrics, player) else Plain(found.lyrics)
+                }
             }
         }
     }

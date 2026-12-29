@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,6 +45,7 @@ fun GlassScreen(background: ScreenArt, content: @Composable BoxScope.(Glass) -> 
         // Headings and names sit straight on the art, so dim it when it is pale. Drawn outside the
         // panels' source, as they have a tint of their own.
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shadeAlpha(background.brightness))))
+        Box(Modifier.fillMaxSize().drawBehind { backdrop.light?.invoke(this, size) })
         content(glass)
     }
 }

@@ -28,10 +28,17 @@ interface ScreenArt {
     val art: ImageBitmap
     val blurred: ImageBitmap
     val brightness: Float
+
+    /** The colour it is tinted with. */
+    val color: Int
 }
 
-private class Tinted(override val art: ImageBitmap, override val blurred: ImageBitmap, override val brightness: Float) :
-    ScreenArt
+private class Tinted(
+    override val art: ImageBitmap,
+    override val blurred: ImageBitmap,
+    override val brightness: Float,
+    override val color: Int,
+) : ScreenArt
 
 /**
  * A soft background tinted from the picture at [url]. [fallback] until the first one has loaded,
@@ -76,7 +83,7 @@ private fun tinted(cover: Bitmap): ScreenArt {
     val art = Bitmap.createScaledBitmap(wide, 640, 360, true)
     val shown = IntArray(wide.width * wide.height)
     wide.getPixels(shown, 0, wide.width, 0, 0, wide.width, wide.height)
-    return Tinted(art.asImageBitmap(), wide.asImageBitmap(), artBrightness(shown))
+    return Tinted(art.asImageBitmap(), wide.asImageBitmap(), artBrightness(shown), color)
 }
 
 /** Averages every pixel with its neighbours within [radius], across and then down. */
@@ -114,5 +121,5 @@ fun plainBackground(): ScreenArt {
     Canvas(art).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 36f, top, bottom, Shader.TileMode.CLAMP) })
     val pixels = IntArray(art.width * art.height)
     art.getPixels(pixels, 0, art.width, 0, 0, art.width, art.height)
-    return Tinted(art.asImageBitmap(), art.asImageBitmap(), artBrightness(pixels))
+    return Tinted(art.asImageBitmap(), art.asImageBitmap(), artBrightness(pixels), top)
 }

@@ -92,7 +92,7 @@ fun LibraryScreen(
                 Screen.Settings -> Settings(glass, library, session, onSignOut, onGlassTest)
                 is Screen.Detail -> Detail(glass, screen, library, player, right)
                 Screen.Search -> Search(glass, library, player, right)
-                Screen.NowPlaying -> NowPlayingScreen(glass, library, player)
+                Screen.NowPlaying -> NowPlayingScreen(glass, art.color, library, player)
                 Screen.Queue -> QueueScreen(glass, player)
             }
             player.notice?.let { Text(it, footer, color = Color.White, fontSize = 14.sp) }

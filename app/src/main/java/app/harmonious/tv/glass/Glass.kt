@@ -18,9 +18,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -31,6 +33,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 
 /** What glass panels sample from: the live background and a pre-blurred copy of it. */
@@ -40,6 +43,9 @@ class Backdrop(val layer: GraphicsLayer) {
 
     /** See [artBrightness]; decides how dark the panels are tinted. */
     var brightness by mutableStateOf(0f)
+
+    /** Extra light over the background, which panels show too. It is given the screen's size. */
+    var light by mutableStateOf<(DrawScope.(screen: Size) -> Unit)?>(null)
 }
 
 @Composable
@@ -111,6 +117,15 @@ fun GlassPanel(
                             )
                         }
                     }
+                },
+        )
+        // Drawn again rather than sampled: it is soft already, and the blur need not be redone for it.
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val light = backdrop.light ?: return@drawBehind
+                    translate(-position.x, -position.y) { light(backdrop.size.toSize()) }
                 },
         )
         // Tint keeps text readable over bright art; the edge drawn on it gives the glass its shape.

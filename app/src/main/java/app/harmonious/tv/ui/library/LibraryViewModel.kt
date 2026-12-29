@@ -1,6 +1,7 @@
 package app.harmonious.tv.ui.library
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import app.harmonious.tv.data.PagedList
 import app.harmonious.tv.data.QUEUE_LIMIT
 import app.harmonious.tv.data.Query
 import app.harmonious.tv.data.Session
+import app.harmonious.tv.data.VisualizerStyle
 import app.harmonious.tv.data.Track
 import app.harmonious.tv.data.shuffledFrom
 import app.harmonious.tv.data.songsOf
@@ -127,6 +129,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     /** Whether the now playing screen shows the words. */
     var showLyrics by mutableStateOf(false)
+
+    // Apart from the session, so that signing out doesn't forget it.
+    private val settings = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var visualizer by mutableStateOf(VisualizerStyle.named(settings.getString("visualizer", null)))
+        private set
+
+    fun nextVisualizer() {
+        visualizer = visualizer.next()
+        settings.edit().putString("visualizer", visualizer.name).apply()
+    }
 
     private var searchJob: Job? = null
     private var jumpJob: Job? = null

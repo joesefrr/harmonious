@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonious player button icons</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #07070b; color: #fff; font-family: Roboto, "Segoe UI", sans-serif; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+  section { width: 504px; }
+  h2 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+  p { font-size: 13px; opacity: .75; margin-bottom: 10px; }
+  /* The panel is drawn at its real width on the TV, 504 dp. */
+  .panel { border-radius: 28px; padding: 20px 24px 22px; background: #5c4a31; border: 1px solid rgba(255,255,255,.3); }
+  .row { display: flex; gap: 6px; justify-content: center; border-top: 1px solid rgba(255,255,255,.18); padding-top: 14px; }
+  .pill { height: 34px; padding: 0 8px; border-radius: 17px; background: rgba(255,255,255,.12); font: 500 12px Roboto, "Segoe UI", sans-serif; color: #fff; border: 0; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+  .pill svg { width: 15px; height: 15px; fill: currentColor; }
+  .pill.focused { background: #fff; color: #000; transform: scale(1.06); }
+  .short .pill { min-width: 40px; padding: 0 11px; gap: 6px; }
+  .short .pill svg { width: 18px; height: 18px; }
+  .short .pill:not(.focused) span { display: none; }
+  .short .row { gap: 8px; }
+  ul { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  li { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; text-align: center; }
+  li svg { width: 32px; height: 32px; fill: #fff; }
+</style>
+</head>
+<body>
+<section>
+  <h2>The icons</h2>
+  <p>The same ones the lyrics view already uses for these buttons.</p>
+  <ul id="sheet"></ul>
+</section>
+<section>
+  <h2>A: icon and name on every button</h2>
+  <p>Text, icons and padding are a little smaller so all five still fit.</p>
+  <div class="panel"><div class="row"></div></div>
+</section>
+<section class="short">
+  <h2>B: icons, with the name on the highlighted one</h2>
+  <p>Roomier and full-size, but you only see a name once you move to it.</p>
+  <div class="panel"><div class="row"></div></div>
+</section>
+<p>Click a button, or use the left and right arrow keys, to move the highlight.</p>
+
+<script>
+  // Path data copied from the app's Icons.kt (Google Material Icons, Apache 2.0).
+  const buttons = [
+    ["Favorite", "Heart, filled once it is a favorite", "M16.5,3c-1.74,0 -3.41,0.81 -4.5,2.09C10.91,3.81 9.24,3 7.5,3 4.42,3 2,5.42 2,8.5c0,3.78 3.4,6.86 8.55,11.54L12,21.35l1.45,-1.32C18.6,15.36 22,12.28 22,8.5 22,5.42 19.58,3 16.5,3zM12.1,18.55l-0.1,0.1 -0.1,-0.1C7.14,14.24 4,11.39 4,8.5 4,6.5 5.5,5 7.5,5c1.54,0 3.04,0.99 3.57,2.36h1.87C13.46,5.99 14.96,5 16.5,5c2,0 3.5,1.5 3.5,3.5 0,2.89 -3.14,5.74 -7.9,10.05z"],
+    ["Lyrics", "Speech bubble with lines", "M20,2H4c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM6,9h12v2H6V9zM14,14H6v-2h8v2zM18,8H6V6h12v2z"],
+    ["Queue", "List with a note", "M15,6H3v2h12V6zM15,10H3v2h12v-2zM3,16h8v-2H3v2zM17,6v8.18c-0.31,-0.11 -0.65,-0.18 -1,-0.18 -1.66,0 -3,1.34 -3,3s1.34,3 3,3 3,-1.34 3,-3V8h3V6h-5z"],
+    ["Add similar", "List with a plus", "M14,10H2v2h12v-2zM14,6H2v2h12V6zM18,14v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2,16h8v-2H2v2z"],
+    ["Visualizer", "Sound bars", "M7,18h2V6H7v12zM11,22h2V2h-2v20zM3,14h2v-4H3v4zM15,18h2V6h-2v12zM19,10v4h2v-4h-2z"],
+  ];
+  const icon = path => `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+  document.getElementById("sheet").innerHTML = buttons.map(([name, what, path]) => `<li>${icon(path)}<b>${name}</b><span>${what}</span></li>`).join("");
+
+  let focused = 4;
+  const rows = [...document.querySelectorAll(".row")];
+  rows.forEach(row => {
+    row.innerHTML = buttons.map(([name, , path]) => `<button class="pill">${icon(path)}<span>${name}</span></button>`).join("");
+    [...row.children].forEach((b, i) => b.onclick = () => show(i));
+  });
+  function show(i) {
+    focused = i;
+    rows.forEach(row => [...row.children].forEach((b, n) => b.classList.toggle("focused", n === focused)));
+  }
+  addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) show((focused + step + buttons.length) % buttons.length);
+  });
+  show(focused);
+</script>
+</body>
+</html>

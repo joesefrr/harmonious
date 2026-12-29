@@ -83,13 +83,13 @@ fun ModeAction(icon: ImageVector, label: String, on: Boolean, onClick: () -> Uni
     }
 }
 
-/** A button with an icon and its name, for what is not playback. */
+/** A button with an icon and its name, for what is not playback. Small enough for five in a row. */
 @Composable
 fun PillAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Button(
         onClick = onClick,
         modifier = modifier.height(34.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         colors = ButtonDefaults.colors(
             containerColor = Color.White.copy(alpha = 0.12f),
             contentColor = Color.White,
@@ -97,9 +97,9 @@ fun PillAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: M
             focusedContentColor = Color.Black,
         ),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text, fontSize = TextSize.caption, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(text, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
