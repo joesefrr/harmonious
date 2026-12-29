@@ -23,6 +23,9 @@ use crate::{
 /// Jellyfin counts time in ticks of 100 nanoseconds.
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 const TICKS_PER_MS: f64 = 10_000.0;
+/// How many songs are added to a playlist at once. Their IDs are part of the address, and Jellyfin
+/// refuses one longer than 8 KB.
+const ADDED_AT_ONCE: usize = 100;
 /// What every Jellyfin server tells anyone about itself.
 const PUBLIC_INFO: &str = "/System/Info/Public";
 
@@ -98,6 +101,23 @@ struct Secret<'a> {
     secret: &'a str,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct NewPlaylist<'a> {
+    name: &'a str,
+    ids: &'a [String],
+    user_id: &'a str,
+    media_type: &'a str,
+    /// Otherwise everyone on the server sees it.
+    is_public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Made {
+    id: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Items {
@@ -154,6 +174,8 @@ struct ImageTags {
 #[serde(rename_all = "PascalCase")]
 struct MediaSource {
     container: Option<String>,
+    /// In bits a second.
+    bitrate: Option<i64>,
     media_streams: Option<Vec<MediaStream>>,
 }
 
@@ -212,6 +234,8 @@ impl Item {
         let mut streams = source.and_then(|s| s.media_streams.as_ref()).into_iter().flatten();
         let codec = streams.find(|s| s.kind.as_deref() == Some("Audio")).and_then(|s| s.codec.as_deref());
         let direct = plays_as_is(source.and_then(|s| s.container.as_deref()), codec, can);
+        let bits = source.and_then(|s| s.bitrate).filter(|bits| *bits > 0);
+        let kbps = bits.and_then(|bits| u32::try_from(bits / 1000).ok());
         // Most songs have no picture of their own, and borrow their album's.
         let cover = match (&self.album_id, &self.album_primary_image_tag, &self.image_tags.primary) {
             (Some(album), Some(tag), _) => Some(format!("/api/covers/{album}?tag={tag}")),
@@ -228,6 +252,7 @@ impl Item {
             cover,
             seconds: self.run_time_ticks.unwrap_or(0) as f64 / TICKS_PER_SECOND,
             direct,
+            kbps,
             track_gain: self.normalization_gain,
             album_gain: self.album_normalization_gain,
         }
@@ -457,6 +482,39 @@ impl Jellyfin {
         done(self.signed(method, session, &format!("/UserFavoriteItems/{id}"))).await
     }
 
+    /// Makes a playlist that only its owner sees, and returns its ID.
+    pub async fn create_playlist(
+        &self,
+        session: &Session,
+        name: &str,
+        songs: &[String],
+    ) -> Result<String, Problem> {
+        let wanted = NewPlaylist {
+            name,
+            ids: songs,
+            user_id: &session.user_id,
+            media_type: "Audio",
+            is_public: false,
+        };
+        let request = self.signed(Method::POST, session, "/Playlists").json(&wanted);
+        json::<Made>(request).await.map(|made| made.id).map_err(Fault::for_page)
+    }
+
+    /// Adds songs to the end of a playlist.
+    pub async fn add_to_playlist(
+        &self,
+        session: &Session,
+        id: &str,
+        songs: &[String],
+    ) -> Result<(), Problem> {
+        // One after the other, to keep their order.
+        for part in songs.chunks(ADDED_AT_ONCE) {
+            let query = [("ids", part.join(",")), ("userId", session.user_id.clone())];
+            done(self.signed(Method::POST, session, &format!("/Playlists/{id}/Items")).query(&query)).await?;
+        }
+        Ok(())
+    }
+
     pub async fn lyrics(&self, session: &Session, id: &str) -> Result<Vec<LyricLine>, Problem> {
         match json::<Lyrics>(self.signed(Method::GET, session, &format!("/Audio/{id}/Lyrics"))).await {
             Ok(found) => Ok(found.into_lines()),
@@ -520,9 +578,17 @@ impl Jellyfin {
 
     /// The song converted to a format every browser plays, beginning `from` seconds into it. This is
     /// one long stream that can't be sought in: seeking means asking again.
-    pub async fn converted(&self, session: &Session, id: &str, from: f64, lossless: bool) -> Response {
+    pub async fn converted(
+        &self,
+        session: &Session,
+        id: &str,
+        from: f64,
+        lossless: bool,
+        kbps: u32,
+    ) -> Response {
         let codec = if lossless { "flac" } else { "mp3" };
         let ticks = ticks(from).to_string();
+        let bits = (kbps * 1000).to_string();
         // Jellyfin names its converted file after this and the song, but not after where it begins.
         // With one ID for all, a second request would get the file of the first.
         let stream = random_id();
@@ -534,7 +600,7 @@ impl Jellyfin {
             ("playSessionId", stream.as_str()),
         ];
         if !lossless {
-            query.push(("audioBitRate", "320000"));
+            query.push(("audioBitRate", bits.as_str()));
         }
         let request = self.signed(Method::GET, session, &format!("/Audio/{id}/stream.{codec}"));
         pass_on(request.query(&query), &HeaderMap::new()).await
@@ -630,6 +696,9 @@ impl Fault {
         match self {
             Self::Status(StatusCode::NOT_FOUND) => {
                 Problem::new(StatusCode::NOT_FOUND, "Jellyfin doesn't have this, or no longer does.")
+            }
+            Self::Status(StatusCode::FORBIDDEN) => {
+                Problem::new(StatusCode::FORBIDDEN, "Your Jellyfin account isn't allowed to do that.")
             }
             other => {
                 other.unless_refused(Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out."))
@@ -731,12 +800,13 @@ mod tests {
         let item: Item = serde_json::from_str(
             r#"{"Id":"a","Name":"One","Artists":["Ann","Bo"],"AlbumArtist":"Ann","Album":"First",
                 "AlbumId":"b","AlbumPrimaryImageTag":"t","RunTimeTicks":2000000000,
-                "MediaSources":[{"Container":"flac","MediaStreams":[
+                "MediaSources":[{"Container":"flac","Bitrate":903500,"MediaStreams":[
                     {"Type":"EmbeddedImage","Codec":"mjpeg"},{"Type":"Audio","Codec":"flac"}]}]}"#,
         )
         .unwrap();
         let song = item.into_song("flac/flac");
         assert!(song.direct);
+        assert_eq!(song.kbps, Some(903));
         assert_eq!((song.artist.as_str(), song.seconds), ("Ann, Bo", 200.0));
         assert_eq!(song.cover.as_deref(), Some("/api/covers/b?tag=t"));
     }

@@ -3,9 +3,8 @@
   import { tick, untrack } from "svelte";
   import Cover from "./Cover.svelte";
   import { dropPlace, shiftOf } from "./dragging";
-  import { glass } from "./glass";
   import Icon from "./Icon.svelte";
-  import { aboutItem, addSimilar, itemOf } from "./library.svelte";
+  import { aboutItem, addSimilar, itemOf, saveQueue } from "./library.svelte";
   import { look } from "./look.svelte";
   import { menu, type Choice } from "./notices.svelte";
   import { playback } from "./playback.svelte";
@@ -113,10 +112,11 @@
 
 <svelte:window onkeydowncapture={escape} />
 
-<aside class="dense" aria-label="Queue" {@attach glass(look.glass, look.frost)}>
+<aside class="dense" aria-label="Queue" {@attach look.pane}>
   <header>
     <h2>Queue · {plural(entries.length, "song")}</h2>
     <button class="icon" aria-label="Add similar songs" title="Add similar songs" onclick={addSimilar}><Icon name="similar" /></button>
+    <button class="icon" aria-label="Save the queue as a playlist" title="Save the queue as a playlist" onclick={saveQueue}><Icon name="playlistAdd" /></button>
   </header>
   <ol class={{ dragging: drag }} bind:this={list}>
     {#each entries as entry, n (entry.key)}

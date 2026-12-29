@@ -86,6 +86,14 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 .tile .more { position: relative; opacity: 1; background: none; }
 .tile .more:hover { background: rgba(255,255,255,.16); }
 
+/* ---- For those who chose compact spacing ---- */
+:root[data-space=compact] { --air: .6; }
+:root[data-space=compact] .line { height: calc(max(38px, 2.8rem) + 6px); padding-top: 3px; padding-bottom: 3px; }
+:root[data-space=compact] .line .lead, :root[data-space=compact] .line .pic { width: 38px; height: 38px; }
+:root[data-space=compact] .line .icon:not(.tick) { height: 40px; }
+:root[data-space=compact] .tile { padding: 5px 9px; }
+:root[data-space=compact] .tile .pic { width: 46px; height: 46px; }
+
 /* ---- The seek bar; `--at` is how full it is ---- */
 .seek { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: none; cursor: pointer; --at: 0%; }
 .seek::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent) var(--at), rgba(255,255,255,.28) var(--at)); }
@@ -94,7 +102,7 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 .seek::-moz-range-thumb { width: 22px; height: 16px; border: 0; border-radius: 16px; background: #fff; }
 
 @media (max-width: 760px) {
-  :root { --side: 18px; --cover: 156px; }
+  :root { --side: 18px; --cover: calc(156px * var(--size)); }
   .page { padding: 84px var(--side) 240px; }
   .line { gap: 12px; padding: 8px 0; }
   .line .from, .line .heart, .line .long { display: none; }

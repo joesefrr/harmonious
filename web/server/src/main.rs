@@ -12,8 +12,10 @@ mod library;
 mod limits;
 mod music;
 mod pages;
+mod playlists;
 mod problem;
 mod range;
+mod settings;
 mod store;
 mod test_api;
 #[cfg(test)]

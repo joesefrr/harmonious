@@ -1,8 +1,9 @@
 /** The player as the pages see it. There is one, and it goes on playing whatever page is shown. */
 import { report } from "./api";
 import { Engine } from "./engine";
+import { fadeSeconds } from "./fade";
 import { playable } from "./formats";
-import { normalizedVolume } from "./loudness";
+import { volumeFor, type Levelling } from "./loudness";
 import { connectMediaKeys, showSong, showState } from "./mediaKeys";
 import { Queue, type Entry, type Repeat } from "./queue";
 import { recall, remember } from "./remember";
@@ -14,8 +15,15 @@ const RESTART_SECONDS = 3;
 
 const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-const isOn = (name: string, otherwise: boolean) => (recall(name) ?? (otherwise ? "on" : "off")) === "on";
-const toWord = (on: boolean) => (on ? "on" : "off");
+/** What the settings say about playing. */
+export interface Sound {
+  levelling: Levelling;
+  exact: boolean;
+  /** In seconds; 0 is off. */
+  crossfade: number;
+  /** In kilobits a second; 0 is for no limit. */
+  quality: number;
+}
 
 function rememberedVolume(): number {
   const volume = parseFloat(recall("volume") ?? "1");
@@ -42,12 +50,11 @@ class Playback {
   shuffled = $state(false);
   repeat = $state<Repeat>("off");
   trouble = $state<string | null>(null);
-  levelling = $state(isOn("levelling", true));
-  exact = $state(isOn("exact", false));
   /** From 0 to 1. */
   volume = $state(rememberedVolume());
   muted = $state(false);
 
+  #sound: Sound = { levelling: "auto", exact: false, crossfade: 0, quality: 0 };
   #queue = new Queue();
   /** The queue played to its end, so there is nothing to resume. */
   #finished = false;
@@ -57,6 +64,8 @@ class Playback {
       following: () => this.#queue.following(),
       partOfAlbum: entry => this.#queue.partOfAlbum(entry),
       volume: entry => this.#volume(entry),
+      quality: () => this.#sound.quality || null,
+      fade: (from, to) => fadeSeconds(from.song, to.song, this.#sound.crossfade),
       moved: entry => this.#moved(entry),
       changed: () => this.#look(),
       trouble: message => (this.trouble = message),
@@ -66,7 +75,6 @@ class Playback {
 
   constructor() {
     connectMediaKeys(this);
-    if (this.exact) this.#engine.setExact(true);
     this.#applyVolume();
     addEventListener("pagehide", () => this.#reporter.leave());
   }
@@ -187,16 +195,13 @@ class Playback {
     if (this.hasVolume) this.#engine.setVolume(this.muted ? 0 : this.volume);
   }
 
-  setLevelling(on: boolean) {
-    this.levelling = on;
-    remember("levelling", toWord(on));
-    this.#engine.refresh();
-  }
-
-  setExact(on: boolean) {
-    this.exact = on;
-    remember("exact", toWord(on));
-    this.#engine.setExact(on);
+  /** Follows the settings. Loudness changes at once, and the rest with the next song. */
+  setSound(sound: Sound) {
+    const before = this.#sound;
+    this.#sound = sound;
+    if (sound.exact !== before.exact) this.#engine.setExact(sound.exact);
+    else if (sound.quality !== before.quality || sound.crossfade !== before.crossfade) this.#engine.renew();
+    else this.#engine.refresh();
   }
 
   #go(index: number) {
@@ -223,7 +228,7 @@ class Playback {
 
   #volume(entry: Entry) {
     const { trackGain, albumGain } = entry.song;
-    return this.levelling ? normalizedVolume(trackGain, albumGain, this.#queue.partOfAlbum(entry)) : 1;
+    return volumeFor(trackGain, albumGain, this.#queue.partOfAlbum(entry), this.#sound.levelling);
   }
 
   /** Copies the queue to what the pages see. */

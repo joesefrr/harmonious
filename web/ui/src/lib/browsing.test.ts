@@ -15,9 +15,11 @@ describe("addresses", () => {
     expect(viewOf(`/album/${ID}`)).toEqual({ page: "detail", kind: "album", id: ID });
     expect(viewOf("/search")).toEqual({ page: "search" });
     expect(viewOf("/player")).toEqual({ page: "player" });
+    expect(viewOf("/settings")).toEqual({ page: "settings", section: "account" });
+    expect(viewOf("/settings/look")).toEqual({ page: "settings", section: "look" });
   });
   it("that mean nothing are said to be missing", () => {
-    for (const path of ["/nothing", "/library/nothing", "/album", "/album/1", `/album/${ID}/more`, "/search/more"]) {
+    for (const path of ["/nothing", "/library/nothing", "/album", "/album/1", `/album/${ID}/more`, "/search/more", "/settings/nothing"]) {
       expect(viewOf(path)).toEqual({ page: "missing" });
     }
   });

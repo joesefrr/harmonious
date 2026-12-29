@@ -7,13 +7,14 @@
   import { openMenu, playFrom, playItem, shuffleItem } from "../lib/library.svelte";
   import Line from "../lib/Line.svelte";
   import LongList from "../lib/LongList.svelte";
+  import { playlists } from "../lib/playlists.svelte";
   import { router } from "../lib/router.svelte";
   import { scene } from "../lib/backdrop.svelte";
   import Strip from "../lib/Strip.svelte";
   import { coverUrl, duration, plural } from "../lib/text";
 
   const { kind, id }: { kind: DetailKind; id: string } = $props();
-  const detail = $derived(router.keep(`${kind} ${id}`, () => new DetailData(kind, id)));
+  const detail = $derived(router.keep(`${kind} ${id} ${playlists.versionOf(id)}`, () => new DetailData(kind, id)));
   const item = $derived(detail.item);
   const list = $derived(detail.list);
 

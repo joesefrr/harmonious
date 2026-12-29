@@ -6,6 +6,14 @@ export type Palette = readonly [Color, Color, Color];
 /** For before there is a cover, and for music without one. */
 export const PLAIN: Palette = [[96, 74, 168], [44, 62, 138], [22, 18, 52]];
 
+/** The ready-made backgrounds. */
+export const SCENES = {
+  aurora: ["#7b4dff", "#2fb7ff", "#ff4d8d"],
+  sea: ["#22b8b0", "#2569d8", "#123a70"],
+  ember: ["#ff7a45", "#c7304f", "#54206b"],
+  night: ["#2a2d44", "#1a1c2c", "#10111c"],
+} as const;
+
 const HUES = 12;
 
 /** How bright a colour looks, from 0 to 1. */
@@ -15,6 +23,32 @@ export const lightness = ([r, g, b]: Color) => (0.2126 * r + 0.7152 * g + 0.0722
 export function dim(color: Color): Color {
   const scale = Math.min(1, 0.36 / Math.max(lightness(color), 0.001));
   return [color[0] * scale, color[1] * scale, color[2] * scale];
+}
+
+/** Such as "#8fd0ff". */
+export const isHex = (text: unknown): text is string => typeof text === "string" && /^#[0-9a-f]{6}$/i.test(text);
+
+export const fromHex = (hex: string): Color => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+export const css = (color: Color) => `rgb(${color.map(value => Math.round(value)).join()})`;
+
+/** The accent is used for words too, so a dark colour is made lighter until it can be read. */
+export function readable(color: Color): Color {
+  let [r, g, b] = color;
+  const lift = (value: number) => Math.min(255, value + (255 - value) * 0.1 + 1);
+  while (lightness([r, g, b]) < 0.68) [r, g, b] = [lift(r), lift(g), lift(b)];
+  return [r, g, b];
+}
+
+/** The colours of a chosen background, dark enough for white text; null if they come from the cover. */
+export function paletteFor(background: string): Palette | null {
+  if (isHex(background)) {
+    const [r, g, b] = fromHex(background);
+    return [dim([r, g, b]), dim([r * 0.7, g * 0.7, b * 0.7]), dim([r * 0.35, g * 0.35, b * 0.35])];
+  }
+  if (!Object.hasOwn(SCENES, background)) return null;
+  const [bright, middle, deep] = SCENES[background as keyof typeof SCENES];
+  return [dim(fromHex(bright)), dim(fromHex(middle)), dim(fromHex(deep))];
 }
 
 /** Picks from the red, green, blue and alpha of each pixel, as a canvas gives them. */

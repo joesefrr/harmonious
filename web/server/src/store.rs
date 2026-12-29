@@ -1,4 +1,4 @@
-//! Who is signed in, kept in SQLite so that a restart signs nobody out.
+//! Who is signed in, and what everyone has chosen, kept in SQLite so that a restart changes nothing.
 //!
 //! The browser holds a random cookie, and the database only a hash of it. Jellyfin's token is
 //! encrypted. So the database alone is of no use to someone who gets hold of it.
@@ -16,10 +16,13 @@ use aws_lc_rs::{
     digest, rand,
 };
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Map, Value};
 
 const DAY: i64 = 24 * 60 * 60;
 /// Someone who hasn't opened Harmonious for this long is signed out.
 pub const KEEP_SECONDS: i64 = 90 * DAY;
+/// How long someone's settings may be, as text. A few dozen themes take up a fraction of it.
+const MOST_SETTINGS: usize = 64 * 1024;
 
 /// One browser, signed in to one Jellyfin account.
 #[derive(Clone)]
@@ -69,6 +72,18 @@ impl Store {
                     device_name TEXT NOT NULL,
                     token BLOB NOT NULL,
                     seen INTEGER NOT NULL
+                ) STRICT;
+                CREATE TABLE IF NOT EXISTS settings (
+                    server TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    PRIMARY KEY (server, user_id)
+                ) STRICT;
+                CREATE TABLE IF NOT EXISTS pictures (
+                    server TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    value BLOB NOT NULL,
+                    PRIMARY KEY (server, user_id)
                 ) STRICT",
             )
             .map_err(|e| refused(&e))?;
@@ -147,6 +162,68 @@ impl Store {
         Ok(())
     }
 
+    /// What someone has chosen, by name.
+    pub fn settings(&self, session: &Session) -> rusqlite::Result<Map<String, Value>> {
+        settings_of(&self.database(), &self.server_of(session), &session.user_id)
+    }
+
+    /// Changes only what is in `changes`; null forgets a choice. False if that would be too much to
+    /// keep.
+    pub fn change_settings(&self, session: &Session, changes: Map<String, Value>) -> rusqlite::Result<bool> {
+        let server = self.server_of(session);
+        // Held from reading to writing, so that no other change gets lost in between.
+        let database = self.database();
+        let mut all = settings_of(&database, &server, &session.user_id)?;
+        for (name, value) in changes {
+            if value.is_null() {
+                all.remove(&name);
+            } else {
+                all.insert(name, value);
+            }
+        }
+        let text = Value::Object(all).to_string();
+        if text.len() > MOST_SETTINGS {
+            return Ok(false);
+        }
+        database.execute(
+            "INSERT INTO settings (server, user_id, value) VALUES (?1, ?2, ?3)
+             ON CONFLICT (server, user_id) DO UPDATE SET value = excluded.value",
+            params![server, session.user_id, text],
+        )?;
+        Ok(true)
+    }
+
+    pub fn picture(&self, session: &Session) -> rusqlite::Result<Option<Vec<u8>>> {
+        self.database()
+            .query_row(
+                "SELECT value FROM pictures WHERE server = ?1 AND user_id = ?2",
+                params![self.server_of(session), session.user_id],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    /// Everyone has one at most.
+    pub fn keep_picture(&self, session: &Session, picture: &[u8]) -> rusqlite::Result<()> {
+        self.database().execute(
+            "INSERT INTO pictures (server, user_id, value) VALUES (?1, ?2, ?3)
+             ON CONFLICT (server, user_id) DO UPDATE SET value = excluded.value",
+            params![self.server_of(session), session.user_id, picture],
+        )?;
+        Ok(())
+    }
+
+    /// Which server someone's choices belong to. The ID is what the server says of itself, so where
+    /// visitors type addresses, one could pose as another to get at its users' choices. There the
+    /// address counts too.
+    fn server_of(&self, session: &Session) -> String {
+        if self.fixed.is_empty() {
+            format!("{} {}", session.server_id, session.server_url)
+        } else {
+            session.server_id.clone()
+        }
+    }
+
     fn database(&self) -> MutexGuard<'_, Connection> {
         self.database.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -169,6 +246,17 @@ impl Store {
         let text = self.key.open_in_place(nonce, Aad::from(id), &mut rest).ok()?;
         String::from_utf8(text.to_vec()).ok()
     }
+}
+
+fn settings_of(database: &Connection, server: &str, user: &str) -> rusqlite::Result<Map<String, Value>> {
+    let text = database
+        .query_row(
+            "SELECT value FROM settings WHERE server = ?1 AND user_id = ?2",
+            params![server, user],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
 }
 
 /// 64 hexadecimal digits that can't be guessed.
@@ -214,6 +302,8 @@ fn now() -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::tests::Folder;
 
@@ -271,6 +361,55 @@ mod tests {
         for secret in [cookie.as_str(), "token of ann"] {
             assert!(!file.windows(secret.len()).any(|part| part == secret.as_bytes()));
         }
+    }
+
+    fn changes(value: Value) -> Map<String, Value> {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn everyone_has_settings_of_their_own() {
+        let folder = Folder::new();
+        let store = Store::open(&folder.0, None, None).unwrap();
+        let (ann, bo) = (session("ann"), session("bo"));
+        assert!(store.change_settings(&ann, changes(json!({ "round": 50, "text": 110 }))).unwrap());
+        // Another browser changes something else, and brings back a default.
+        assert!(store.change_settings(&ann, changes(json!({ "frost": 5, "text": null }))).unwrap());
+        store.keep_picture(&ann, b"old").unwrap();
+        store.keep_picture(&ann, b"new").unwrap();
+        drop(store);
+
+        let store = Store::open(&folder.0, Some("another key, long enough"), None).unwrap();
+        assert_eq!(store.settings(&ann).unwrap(), changes(json!({ "round": 50, "frost": 5 })));
+        assert_eq!(store.picture(&ann).unwrap().as_deref(), Some(b"new".as_slice()));
+        assert!(store.settings(&bo).unwrap().is_empty());
+        assert!(store.picture(&bo).unwrap().is_none());
+    }
+
+    #[test]
+    fn settings_belong_to_a_server() {
+        let folder = Folder::new();
+        let (here, moved) =
+            (session("ann"), Session { server_url: "http://elsewhere:8096".into(), ..session("ann") });
+        // A typed address may lead to a server that only claims to be the same.
+        let store = Store::open(&folder.0, None, None).unwrap();
+        store.change_settings(&here, changes(json!({ "round": 50 }))).unwrap();
+        assert!(store.settings(&moved).unwrap().is_empty());
+        // One set in Docker may move.
+        let store = Store::open(&folder.0, None, Some("http://jellyfin:8096")).unwrap();
+        store.change_settings(&here, changes(json!({ "round": 60 }))).unwrap();
+        assert_eq!(store.settings(&moved).unwrap(), changes(json!({ "round": 60 })));
+    }
+
+    #[test]
+    fn settings_have_a_limit() {
+        let folder = Folder::new();
+        let store = Store::open(&folder.0, None, None).unwrap();
+        let ann = session("ann");
+        store.change_settings(&ann, changes(json!({ "round": 50 }))).unwrap();
+        let long = "x".repeat(MOST_SETTINGS);
+        assert!(!store.change_settings(&ann, changes(json!({ "themes": long }))).unwrap());
+        assert_eq!(store.settings(&ann).unwrap(), changes(json!({ "round": 50 })));
     }
 
     #[test]

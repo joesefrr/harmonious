@@ -1,49 +1,50 @@
 /**
- * How things look. W5 lets each person change all of this; until then only the library's layout,
- * the parts of the player and the visualizer can be. Sizes and colours that CSS needs are variables in app.css.
+ * How things look right now: what was chosen in the settings, fitted to this browser. Sizes and
+ * colours that CSS needs are variables in app.css, which Apply.svelte sets.
  */
-import { bestLevel } from "./glass";
+import { MediaQuery } from "svelte/reactivity";
+import type { Color } from "./colors";
+import { bestLevel, glass, type Level } from "./glass";
+import { PARTS, type Part } from "./preferences";
 import { recall, remember } from "./remember";
-import { nextStyle, styleNamed } from "./spectrum";
+import { settings } from "./settings.svelte";
+import { nextStyle } from "./spectrum";
 
-/** What the player shows beside its controls. */
-export const PARTS = ["cover", "lyrics", "queue"] as const;
-export type Part = (typeof PARTS)[number];
-
-function rememberedParts(): readonly Part[] {
-  const names = recall("parts")?.split(",");
-  return names ? PARTS.filter(part => names.includes(part)) : PARTS;
-}
+const LEVELS: readonly Level[] = ["liquid", "soft", "solid"];
+const calm = new MediaQuery("prefers-reduced-motion: reduce");
 
 class Look {
-  glass = $state(bestLevel());
-  /** From 0 to 100. */
-  frost = $state(10);
-  library = $state<"list" | "grid">(recall("library") === "grid" ? "grid" : "list");
-  /** Those the player shows where there is room for several. */
-  parts = $state.raw(rememberedParts());
-  /** The one it shows on phones. */
+  /** Kept in this browser, as it depends on what the device can do. */
+  glass = $state(LEVELS.find(level => level === recall("glass")) ?? bestLevel());
+  /** The part of the player that phones show. */
   part = $state<Part>("cover");
-  visualizer = $state(styleNamed(recall("visualizer")));
-  /** The rows of the home page, in order. */
-  rows = $state.raw<readonly HomeRowName[]>(["played", "rediscover", "released"]);
+  /** For the current song, lyric and seek bar; always light enough to read. */
+  accent = $state.raw<Color>([255, 255, 255]);
 
-  setLibrary(layout: "list" | "grid") {
-    this.library = layout;
-    remember("library", layout);
+  /** Whether things should keep still. */
+  get calm() { return calm.current || settings.now.motion === "less"; }
+
+  /** Makes an element a pane of glass: `{@attach look.pane}`. */
+  get pane() {
+    // The bend at the edges is worked out for the roundness of the corners.
+    void settings.now.round;
+    return glass(this.glass, settings.now.frost);
+  }
+
+  /** Brings back what suits this browser best. */
+  resetGlass() { this.setGlass(bestLevel()); }
+
+  setGlass(level: Level) {
+    this.glass = level;
+    remember("glass", level);
   }
 
   togglePart(part: Part) {
-    this.parts = PARTS.filter(name => this.parts.includes(name) !== (name === part));
-    remember("parts", this.parts.join());
+    const { parts } = settings.now;
+    settings.set("parts", PARTS.filter(name => parts.includes(name) !== (name === part)));
   }
 
-  nextVisualizer() {
-    this.visualizer = nextStyle(this.visualizer);
-    remember("visualizer", this.visualizer);
-  }
+  nextVisualizer() { settings.set("visualizer", nextStyle(settings.now.visualizer)); }
 }
-
-export type HomeRowName = "played" | "rediscover" | "released";
 
 export const look = new Look();

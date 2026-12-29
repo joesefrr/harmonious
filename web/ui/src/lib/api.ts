@@ -1,5 +1,5 @@
 /** Everything the page asks of our server. The types come from the Rust code: see types.ts. */
-import type { Account, Albums, Favorite, FindServer, Genre, LibraryItem, List, LyricLine, Page, PasswordSignIn, QuickConnectCode, Report, ServerInfo, Sort, Status, Track } from "./types";
+import type { Account, Albums, Favorite, FindServer, Genre, LibraryItem, List, LyricLine, MadePlaylist, MoreSongs, NewPlaylist, Page, PasswordSignIn, QuickConnectCode, Report, ServerInfo, Sort, Status, Track } from "./types";
 
 export type { Account, Album, Albums, Genre, Kind, LibraryItem, List, LyricLine, Page, Sort, ServerInfo, Song, Status, Track } from "./types";
 
@@ -69,6 +69,8 @@ export interface Listing {
   sort?: Sort;
   /** The ID of a genre. */
   genre?: string;
+  /** The first year of ten, such as 1990. */
+  decade?: number;
   search?: string;
   favorites?: boolean;
   /** Only what is sorted before this letter. The total then says where the letter begins. */
@@ -86,6 +88,22 @@ export const getItem = (id: string, can: string) =>
 export const getGenres = () => browse<Genre[]>("/api/genres");
 export const setFavorite = (id: string, favorite: boolean) =>
   send<void>(`/api/favorites/${encodeURIComponent(id)}`, { favorite } satisfies Favorite);
+
+/** The IDs of songs, in order. */
+export const createPlaylist = (name: string, songs: string[]) => send<MadePlaylist>("/api/playlists", { name, songs } satisfies NewPlaylist);
+export const addToPlaylist = (id: string, songs: string[]) =>
+  send<void>(`/api/playlists/${encodeURIComponent(id)}/songs`, { songs } satisfies MoreSongs);
+
+/** What this person has chosen: see preferences.ts. */
+export const getSettings = () => ask<unknown>("/api/settings");
+/** Goes out even while the page is closing. Null brings back a default. */
+export const saveSettings = (changes: Record<string, unknown>) =>
+  ask<void>("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes), keepalive: true });
+
+/** `version` has to change with the picture, as browsers keep it. */
+export const pictureUrl = (version: string) => `/api/picture?v=${version}`;
+export const keepPicture = (picture: Blob) =>
+  ask<void>("/api/picture", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: picture });
 
 /** Empty for a song without lyrics. */
 export const getLyrics = (song: string) => browse<LyricLine[]>(`/api/songs/${encodeURIComponent(song)}/lyrics`);

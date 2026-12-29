@@ -1,9 +1,8 @@
 <!-- What to do with the selected songs, above the player. -->
 <script lang="ts">
   import type { LibraryItem } from "./api";
-  import { glass } from "./glass";
   import Icon from "./Icon.svelte";
-  import { playSongs, queueSongs } from "./library.svelte";
+  import { playSongs, queueSongs, saveSongs } from "./library.svelte";
   import { look } from "./look.svelte";
   import { selection } from "./selection.svelte";
 
@@ -26,11 +25,12 @@
 
 <svelte:window onkeydown={keys} />
 
-<div class="selected dense capsule" data-raised={raised || undefined} role="group" aria-label="Selected songs" {@attach glass(look.glass, look.frost)}>
+<div class="selected dense capsule" data-raised={raised || undefined} role="group" aria-label="Selected songs" {@attach look.pane}>
   <span class="name" role="status">{selection.size} selected</span>
   <button class="btn" onclick={() => finish(items => playSongs(items, 0))}>Play</button>
   <button class="btn" onclick={() => finish(items => queueSongs(items, true))}>Play next</button>
   <button class="btn" onclick={() => finish(items => queueSongs(items, false))}>Add to queue</button>
+  <button class="icon" aria-label="Add to a playlist" title="Add to a playlist" onclick={() => finish(saveSongs)}><Icon name="playlistAdd" /></button>
   <button class="icon" aria-label="Clear the selection" onclick={() => finish()}><Icon name="close" /></button>
 </div>
 

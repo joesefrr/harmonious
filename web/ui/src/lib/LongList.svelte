@@ -89,6 +89,6 @@
 
 <style>
   .lines { display: grid; row-gap: 2px; grid-template-columns: minmax(0, 1fr); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cover), 45%), 1fr)); gap: 26px 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cover), 45%), 1fr)); gap: calc(26px * var(--air)) calc(20px * var(--air)); }
   @media (max-width: 760px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; } }
 </style>

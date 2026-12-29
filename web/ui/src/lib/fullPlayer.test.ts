@@ -36,6 +36,16 @@ describe("the levels of the visualizer", () => {
     expect(steps).toBeLessThan(40);
     expect(levels.shown.every(level => level === 0)).toBe(true);
   });
+  it("come in any number, and swing as far as wanted", () => {
+    const few = new Levels(16), calm = new Levels(16);
+    for (let n = 0; n < 5; n++) {
+      few.step(tone(80));
+      calm.step(tone(80), 0.5);
+    }
+    expect(few.shown).toHaveLength(16);
+    expect(few.bass).toBeGreaterThan(0);
+    expect(Math.max(...calm.shown)).toBeLessThan(Math.max(...few.shown));
+  });
   it("glow in the cover's colours, dark enough for white text", () => {
     const [main] = glowColors([90, 20, 20]);
     expect(main![0]).toBeGreaterThan(main![2] * 2);
@@ -46,7 +56,7 @@ describe("the levels of the visualizer", () => {
 describe("selecting songs", () => {
   const item = (id: string, kind: "song" | "album" = "song"): LibraryItem => ({
     id, kind, name: id, by: "", artistId: null, year: null, genre: null, cover: null, count: null, favorite: false,
-    song: kind === "song" ? { id, title: id, artist: "", album: "", albumId: null, cover: null, seconds: 1, direct: true, trackGain: null, albumGain: null } : null,
+    song: kind === "song" ? { id, title: id, artist: "", album: "", albumId: null, cover: null, seconds: 1, direct: true, kbps: null, trackGain: null, albumGain: null } : null,
   });
   const list = rowsOf([item("a"), item("b"), item("x", "album"), item("c"), item("a")]);
   const chosen = (selection: Selection) => selection.items.map(({ id }) => id).join("");

@@ -6,6 +6,7 @@
  * loaded. That is how Back returns to the same place.
  */
 import { tick, untrack } from "svelte";
+import { look } from "./look.svelte";
 import { isTestPage } from "./views";
 
 interface Visit {
@@ -46,7 +47,7 @@ class Router {
   go(address: string, replace = false) {
     const url = new URL(address, location.href);
     if (!replace && url.href === location.href) {
-      scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      scrollTo({ top: 0, behavior: look.calm ? "auto" : "smooth" });
       return;
     }
     if (replace) {

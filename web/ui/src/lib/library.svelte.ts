@@ -4,8 +4,10 @@ import { getGenres, getItem as askItem, getPage as askPage, getSimilar, setFavor
 import { menu, say, type Choice } from "./notices.svelte";
 import type { PagedList } from "./pagedList.svelte";
 import { playback } from "./playback.svelte";
-import { notQueued, QUEUE_LIMIT, SIMILAR_COUNT } from "./playQueue";
+import { playlists } from "./playlists.svelte";
+import { notQueued, QUEUE_LIMIT } from "./playQueue";
 import { router } from "./router.svelte";
+import { settings } from "./settings.svelte";
 import { explain, plural } from "./text";
 
 export const getPage = (listing: Listing) => askPage(listing, playback.can);
@@ -82,6 +84,16 @@ function put(songs: readonly Song[], next: boolean) {
 export const queue = (item: LibraryItem, next: boolean) => void withSongs(() => songsOf(item), songs => put(songs, next), false);
 export const queueSongs = (items: readonly LibraryItem[], next: boolean) => put(songsIn(items), next);
 
+/** Asks which playlist to add music to. */
+export const savePlaylist = (item: LibraryItem) =>
+  playlists.ask({ what: item.name, name: item.kind === "song" ? "" : item.name, find: () => songsOf(item) });
+export const saveSongs = (items: readonly LibraryItem[]) =>
+  playlists.ask({ what: items.length === 1 ? items[0]!.name : plural(items.length, "song"), name: "", find: () => songsIn(items) });
+export function saveQueue() {
+  const songs = playback.entries.map(({ song }) => song);
+  playlists.ask({ what: "The queue", name: "", find: () => songs });
+}
+
 /** For which choice of music similar songs are being found. */
 let findingFor = -1;
 
@@ -89,16 +101,16 @@ let findingFor = -1;
 export async function addSimilar() {
   const current = playback.current?.song;
   if (!current || findingFor === asked) return;
-  const turn = findingFor = asked;
+  const turn = findingFor = asked, wanted = settings.now.similar;
   say("Finding similar songs…", true);
   let outcome: string;
   try {
     // Enough that there are still new ones if every queued song comes back.
-    const found = await getSimilar(current.id, playback.entries.length + SIMILAR_COUNT, playback.can);
+    const found = await getSimilar(current.id, playback.entries.length + wanted, playback.can);
     // They belong to the queue they were asked for, not to a new one.
     if (turn !== asked || !playback.current) outcome = "";
     else {
-      const songs = notQueued(songsIn(found), new Set(playback.entries.map(({ song }) => song.id)), SIMILAR_COUNT, song => song.id);
+      const songs = notQueued(songsIn(found), new Set(playback.entries.map(({ song }) => song.id)), wanted, song => song.id);
       if (songs.length) playback.add(songs);
       outcome = songs.length ? `Added ${plural(songs.length, "similar song")}` : "No more similar songs to add";
     }
@@ -170,6 +182,7 @@ function choicesFor(item: LibraryItem): Choice[] {
 /** What a menu offers wherever the item is, also in the queue. */
 export function aboutItem(item: LibraryItem): Choice[] {
   const choices: Choice[] = [{ label: favorites.has(item) ? "Remove from favorites" : "Add to favorites", act: () => void favorites.toggle(item) }];
+  choices.push({ label: "Add to playlist…", act: () => savePlaylist(item) });
   const { artistId } = item, albumId = item.song?.albumId;
   if (albumId) choices.push({ label: "Go to album", act: () => router.go(`/album/${albumId}`) });
   if (artistId && item.kind !== "artist") choices.push({ label: "Go to artist", act: () => router.go(`/artist/${artistId}`) });

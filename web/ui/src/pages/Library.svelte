@@ -8,16 +8,19 @@
   import { favorites, genres, getPage, playFrom } from "../lib/library.svelte";
   import Line from "../lib/Line.svelte";
   import LongList from "../lib/LongList.svelte";
-  import { look } from "../lib/look.svelte";
   import { menu, say } from "../lib/notices.svelte";
   import { PagedList } from "../lib/pagedList.svelte";
+  import { playlists } from "../lib/playlists.svelte";
   import { router } from "../lib/router.svelte";
+  import { settings } from "../lib/settings.svelte";
   import Tabs from "../lib/Tabs.svelte";
   import { explain, plural } from "../lib/text";
   import { TABS, type Tab } from "../lib/views";
 
   const { tab, query }: { tab: Tab; query: URLSearchParams } = $props();
   const SORTS = { name: "Name", artist: "Artist", newest: "Newest first" } as const;
+  /** From this one back to the fifties. */
+  const DECADES = Array.from({ length: Math.floor(new Date().getFullYear() / 10) - 194 }, (_, n) => (Math.floor(new Date().getFullYear() / 10) - n) * 10);
   type SortName = keyof typeof SORTS;
   const isSort = (name: string | null): name is SortName => name !== null && Object.hasOwn(SORTS, name);
 
@@ -28,11 +31,18 @@
     return sortable && isSort(wanted) ? wanted : "name";
   });
   const genre = $derived((sortable && query.get("genre")) || "");
-  const listing = $derived<Listing | null>(tab === "favorites" ? null : { list: tab, sort, genre });
+  /** The first year of ten, or 0 for all years. */
+  const decade = $derived((sortable && DECADES.find(first => String(first) === query.get("decade"))) || 0);
+  const lovedOnly = $derived(sortable && query.has("loved"));
+  const grid = $derived(settings.now.library === "grid");
+  const listing = $derived<Listing | null>(tab === "favorites" ? null : { list: tab, sort, genre, decade, favorites: lovedOnly });
   const list = $derived.by(() => {
     const wanted = listing;
-    return wanted && router.keep(`${wanted.list} ${sort} ${genre}`, () => new PagedList((start, limit) => getPage({ ...wanted, start, limit })));
+    return wanted && router.keep(keyOf(wanted), () => new PagedList((start, limit) => getPage({ ...wanted, start, limit })));
   });
+  /** What tells one list from another. The playlists are asked for again when there is a new one. */
+  const keyOf = (wanted: Listing) =>
+    [wanted.list, sort, genre, decade, lovedOnly && favorites.version, wanted.list === "playlists" && playlists.made].join(" ");
   // Asked for again after every change, but only when the tab is next opened.
   const loved = $derived(tab === "favorites" ? router.keep(`favorites ${favorites.version}`, findFavorites) : null);
   // Songs by artist are sorted by the album's artist, which isn't always the one they name.
@@ -55,11 +65,13 @@
   });
 
   /** The address of a tab, keeping the choices that it shares with this one. */
-  function hrefOf(name: Tab, choices: { sort: SortName; genre: string } = { sort, genre }) {
-    const chosen = new URLSearchParams();
+  function hrefOf(name: Tab, changes: { sort?: SortName; genre?: string; decade?: number; lovedOnly?: boolean } = {}) {
+    const choices = { sort, genre, decade, lovedOnly, ...changes }, chosen = new URLSearchParams();
     if (name === "albums" || name === "songs") {
       if (choices.sort !== "name") chosen.set("sort", choices.sort);
       if (choices.genre) chosen.set("genre", choices.genre);
+      if (choices.decade) chosen.set("decade", String(choices.decade));
+      if (choices.lovedOnly) chosen.set("loved", "");
     }
     return `/library/${name}${chosen.size ? `?${chosen}` : ""}`;
   }
@@ -67,13 +79,20 @@
   const tabs = $derived(TABS.map(name => ({ name, label: name[0]!.toUpperCase() + name.slice(1), href: hrefOf(name) })));
 
   function chooseSort(button: HTMLElement) {
-    menu.open((Object.keys(SORTS) as SortName[]).map(name => ({ label: SORTS[name], act: () => router.go(hrefOf(tab, { sort: name, genre }), true) })), button);
+    menu.open((Object.keys(SORTS) as SortName[]).map(name => ({ label: SORTS[name], act: () => router.go(hrefOf(tab, { sort: name }), true) })), button);
   }
 
   function chooseGenre(button: HTMLElement) {
-    const choose = (id: string) => () => router.go(hrefOf(tab, { sort, genre: id }), true);
+    const choose = (id: string) => () => router.go(hrefOf(tab, { genre: id }), true);
     menu.open([{ label: "All genres", act: choose("") }, ...genres.all.map(({ id, name }) => ({ label: name, act: choose(id) }))], button);
   }
+
+  function chooseDecade(button: HTMLElement) {
+    const choose = (first: number) => () => router.go(hrefOf(tab, { decade: first }), true);
+    menu.open([{ label: "All years", act: choose(0) }, ...DECADES.map(first => ({ label: `${first}s`, act: choose(first) }))], button);
+  }
+
+  const makePlaylist = () => playlists.ask({ what: "", name: "", find: () => [] });
 
   /** Jellyfin can count what comes before a letter by sort name. Other orders are searched. */
   async function placeOf(letter: string, wanted: Listing, total: number): Promise<number> {
@@ -111,11 +130,14 @@
             <span class="cut">{genre ? genres.name(genre) ?? "Genre" : "All genres"}</span><Icon name="down" />
           </button>
         {/if}
+        <button class="btn" aria-haspopup="menu" aria-label={`Years: ${decade ? `${decade}s` : "all"}`} onclick={event => chooseDecade(event.currentTarget)}>{decade ? `${decade}s` : "All years"}<Icon name="down" /></button>
         <button class="btn" aria-haspopup="menu" aria-label={`Sort by: ${SORTS[sort]}`} onclick={event => chooseSort(event.currentTarget)}>{SORTS[sort]}<Icon name="down" /></button>
+        <button class="icon" aria-pressed={lovedOnly} aria-label="Only favorites" title="Only favorites" onclick={() => router.go(hrefOf(tab, { lovedOnly: !lovedOnly }), true)}><Icon name={lovedOnly ? "heart" : "heartOff"} /></button>
       {/if}
+      {#if tab === "playlists"}<button class="btn" onclick={makePlaylist}><Icon name="plus" />New playlist</button>{/if}
       {#if list}
-        <button class="icon" aria-pressed={look.library === "list"} aria-label="List" title="List" onclick={() => look.setLibrary("list")}><Icon name="list" /></button>
-        <button class="icon" aria-pressed={look.library === "grid"} aria-label="Covers" title="Covers" onclick={() => look.setLibrary("grid")}><Icon name="grid" /></button>
+        <button class="icon" aria-pressed={!grid} aria-label="List" title="List" onclick={() => settings.set("library", "list")}><Icon name="list" /></button>
+        <button class="icon" aria-pressed={grid} aria-label="Covers" title="Covers" onclick={() => settings.set("library", "grid")}><Icon name="grid" /></button>
       {/if}
     </div>
   </div>
@@ -126,13 +148,13 @@
       <div class="trouble"><p class="error" role="alert">{list.problem}</p><button class="btn" onclick={() => list.retry()}>Try again</button></div>
     {/if}
     {#if list.total === 0}
-      <p class="soft nothing">{genre ? "Nothing in this genre." : `There are no ${tab} here yet.`}</p>
+      <p class="soft nothing">{genre || decade || lovedOnly ? "Nothing matches these choices." : `There are no ${tab} here yet.`}</p>
     {:else if list.total !== null || !list.problem}
       <p class="soft by count" role="status">{list.total === null ? "Loading…" : plural(list.total, tab.slice(0, -1))}</p>
       {#key list}
-        <LongList {list} grid={look.library === "grid"} bind:this={rows}>
+        <LongList {list} {grid} bind:this={rows}>
           {#snippet row(item, index)}
-            {#if look.library === "grid"}
+            {#if grid}
               <Card {item} spot={tab} onplay={() => playFrom(listing, list, index)} />
             {:else}
               <Line {item} {index} {list} spot={tab} onplay={n => playFrom(listing, list, n)} />
@@ -164,7 +186,7 @@
 
 <style>
   .between { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .tools { display: flex; gap: 8px; align-items: center; max-width: 100%; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 100%; }
   .tools .btn { min-height: 44px; padding: 0 18px; font-size: .93rem; min-width: 0; max-width: 220px; }
   .kinds { width: fit-content; max-width: 100%; margin: 22px 0 16px; }
   .count { margin-bottom: 12px; }

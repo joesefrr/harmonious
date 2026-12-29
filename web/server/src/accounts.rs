@@ -286,7 +286,7 @@ fn set_cookies<const N: usize>(cookies: [HeaderValue; N]) -> HeaderMap {
     cookies.into_iter().map(|cookie| (header::SET_COOKIE, cookie)).collect()
 }
 
-fn broken(error: rusqlite::Error) -> Problem {
+pub fn broken(error: rusqlite::Error) -> Problem {
     eprintln!("Problem with the database: {error}");
     Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "Harmonious couldn't use its database.")
 }

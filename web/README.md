@@ -1,6 +1,6 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), and open the full player with lyrics, the queue and a visualizer (W4). The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), and open the full player with lyrics, the queue and a visualizer (W4). Settings that follow your account, and making playlists (W5), are written but haven't been tried yet. The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
 
 ## Run it
 
@@ -29,9 +29,9 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 
 4. Open <http://localhost:8080>, or on another device the machine's network address, such as `http://192.168.1.20:8080`. Sign in with a Quick Connect code or your Jellyfin username and password.
 
-If something is wrong, `docker compose logs` says what. `docker compose down` stops it and keeps everyone signed in; adding `--volumes` forgets them.
+If something is wrong, `docker compose logs` says what. `docker compose down` stops it and keeps everyone signed in; adding `--volumes` forgets them, and everyone's settings.
 
-### Settings
+### Options
 
 All are optional, and go in `.env`.
 
@@ -78,7 +78,7 @@ Without this, cookies aren't marked as secure, and wrong passwords from one visi
 
 ### Playing albums, on a computer
 
-Press the song in the player at the bottom to open the full player. Its options, such as **Exact gapless**, are behind the sliders button at the top right.
+Press the song in the player at the bottom to open the full player. **Exact gapless** is under **Settings → Playback**, in the account menu at the top right.
 
 1. Play an album to the end. In Jellyfin, each song's play count should go up by one, and **Dashboard** should show what is playing.
 2. Do it again with **Exact gapless** on, using an album whose songs run into each other. Listen for gaps.
@@ -94,6 +94,25 @@ Press the song in the player at the bottom to open the full player. Its options,
 4. Press **Add similar songs** at the top of the queue. Jellyfin picks them.
 5. Go through the visualizers with the button at the top right, and leave one on while songs change, with **Exact gapless** on and off. The sound should never stop. If your device is set to reduce motion, the button is hidden.
 6. In a list of songs, press a cover to select its song, and Shift-press another to select everything between. On a phone, start with **Select** in the **⋯** menu. Then use the bar at the bottom.
+
+### Settings
+
+They are in the account menu at the top right, and take effect at once.
+
+1. Under **Look**, try the themes, then change the glass, background, accent, corners and text size. Use a picture of your own as the background; text should stay readable over it.
+2. Save your look as a theme, export it, delete it, and import the file.
+3. Under **Home and library**, reorder and hide rows, add one from a playlist and one from a genre, and look at **Home**.
+4. Under **Playback**, set a crossfade and play songs from different albums. Songs of one album shouldn't fade. Then choose 128 kbps: the next song should say "Converted by Jellyfin".
+5. Under **Shortcuts**, give an action another key and use it in the player.
+6. Sign in with another browser. Everything but the glass and the volume should be the same there. A second Jellyfin user should still have the original look.
+7. Press **Account → Reset…**. The original look should be back, with your themes still there.
+
+### Playlists
+
+1. In **Library → Playlists**, make a new one.
+2. Add an album to it from the album's **⋯** menu, and a few selected songs with the bar at the bottom. Open it and check the order.
+3. Save the queue as a playlist from the player.
+4. Look at them in Jellyfin. A second Jellyfin user shouldn't see them.
 
 ### The test pages
 
@@ -132,6 +151,8 @@ Needs Rust and Node 22 or newer.
 | `ui/` | Svelte and TypeScript: the pages |
 
 In `ui/src`, `App.svelte` picks between signing in and `Shell.svelte`, which surrounds the pages in `pages/`. `lib/router.svelte.ts` knows which page is open and what each one had loaded, so that Back returns to the same place. `lib/LongList.svelte` draws only the rows near the screen, and `lib/pagedList.svelte.ts` loads only those.
+
+What someone can choose is listed in `lib/preferences.ts`, which also checks every value that is loaded or imported. `lib/settings.svelte.ts` keeps it on the server, `lib/Apply.svelte` puts it into effect, and `pages/settings/` changes it. The server stores it without knowing what it means, so a new setting needs no change there.
 
 Run `cargo run` in `server/`, and `npm install` and then `npm run dev` in `ui/`. Vite prints the address to open; it passes `/api` on to the Rust server and updates as you edit. The server reads the same settings from its environment, and keeps its data in `web/data`.
 

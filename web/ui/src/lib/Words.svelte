@@ -10,6 +10,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getLyrics } from "./api";
+  import { look } from "./look.svelte";
   import { isSynced, lineAt } from "./lyrics";
   import { playback } from "./playback.svelte";
   import { explain } from "./text";
@@ -47,8 +48,7 @@
   function center(smooth: boolean) {
     const now = box.querySelectorAll<HTMLElement>("button")[Math.max(line, 0)];
     if (!synced || !now) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollTo({ top: now.offsetTop + (now.offsetHeight - box.clientHeight) / 2, behavior: smooth && !calm ? "smooth" : "auto" });
+    box.scrollTo({ top: now.offsetTop + (now.offsetHeight - box.clientHeight) / 2, behavior: smooth && !look.calm ? "smooth" : "auto" });
   }
 
   const reading = () => { readAt = performance.now(); };

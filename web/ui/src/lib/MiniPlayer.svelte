@@ -2,7 +2,6 @@
 <script lang="ts">
   import Seek from "./Seek.svelte";
   import { coverUrl } from "./text";
-  import { glass } from "./glass";
   import Icon from "./Icon.svelte";
   import { look } from "./look.svelte";
   import { playback } from "./playback.svelte";
@@ -12,7 +11,7 @@
   const below = $derived(playback.trouble ?? (playback.waiting ? "Loading…" : song.artist));
 </script>
 
-<section class="player capsule" aria-label="Player" {@attach glass(look.glass, look.frost)}>
+<section class="player capsule" aria-label="Player" {@attach look.pane}>
   <a class="title" href="/player" aria-label={`Open the player: ${song.title}, ${song.artist}`}>
     <span class={["disc", { paused: !playback.playing }]}>{#if song.cover}<img src={coverUrl(song.cover, 56)} alt="" />{/if}</span>
     <span class="info">

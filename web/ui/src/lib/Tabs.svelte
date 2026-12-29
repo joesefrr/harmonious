@@ -1,6 +1,5 @@
 <!-- Links in a capsule of glass, with a drop of light that slides to the current one. -->
 <script lang="ts">
-  import { glass } from "./glass";
   import Icon, { type IconName } from "./Icon.svelte";
   import { look } from "./look.svelte";
 
@@ -26,7 +25,7 @@
   });
 </script>
 
-<nav class="tabs capsule" aria-label={label} bind:this={bar} {@attach glass(look.glass, look.frost)}>
+<nav class="tabs capsule" aria-label={label} bind:this={bar} {@attach look.pane}>
   <i class="drop" style:width={`${width}px`} style:transform={`translateX(${left}px)`}></i>
   {#each items as item (item.name)}
     <a href={item.href} aria-current={item.name === current ? "page" : undefined} data-replace={replace ? "" : undefined}>

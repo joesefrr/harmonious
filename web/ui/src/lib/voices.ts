@@ -34,8 +34,9 @@ export interface VoiceEvents {
   refused(voice: Voice): void;
 }
 
-export const songUrl = (song: Song, converted: boolean, from = 0) =>
-  converted ? `/api/songs/${song.id}/converted?from=${from.toFixed(3)}` : `/api/songs/${song.id}/file`;
+/** `quality` is for converted songs, in kilobits a second; null is for the best there is. */
+export const songUrl = (song: Song, converted: boolean, from = 0, quality: number | null = null) =>
+  converted ? `/api/songs/${song.id}/converted?from=${from.toFixed(3)}${quality === null ? "" : `&kbps=${quality}`}` : `/api/songs/${song.id}/file`;
 
 export class StreamedVoice implements Voice {
   /** Where the stream begins. A converted one can't be sought in, so it is asked for anew. */
@@ -44,7 +45,7 @@ export class StreamedVoice implements Voice {
   #target: number | null = null;
   #wanted = false;
 
-  constructor(readonly audio: HTMLAudioElement, readonly song: Song, readonly converted: boolean, private events: VoiceEvents) {
+  constructor(readonly audio: HTMLAudioElement, readonly song: Song, readonly converted: boolean, private quality: number | null, private events: VoiceEvents) {
     // The element is used for one song after another, and events arrive late. So each one is
     // checked against how the element is now.
     audio.onended = () => { if (audio.ended) events.ended(this); };
@@ -61,7 +62,7 @@ export class StreamedVoice implements Voice {
     };
   }
 
-  get url() { return songUrl(this.song, this.converted, this.#from); }
+  get url() { return songUrl(this.song, this.converted, this.#from, this.quality); }
   get ready() { return this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA; }
   get sounding() { return !this.audio.paused && !this.audio.ended && !this.audio.error && this.ready; }
 

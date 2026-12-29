@@ -1,9 +1,6 @@
 /** The most songs that are queued in one go. */
 export const QUEUE_LIMIT = 500;
 
-/** How many songs one press of "Add similar" adds. */
-export const SIMILAR_COUNT = 20;
-
 const AT_ONCE = 6;
 
 function distinctBy<T>(items: readonly T[], id: (item: T) => unknown): T[] {

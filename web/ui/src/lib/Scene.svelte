@@ -1,22 +1,25 @@
 <!-- Behind every page: the colours of the current cover, drifting while music plays. Drawn tiny and
      stretched, so it costs little. -->
 <script lang="ts">
-  import { colorsOf, PLAIN, type Color, type Palette } from "./colors";
+  import { pictureUrl } from "./api";
+  import { colorsOf, paletteFor, PLAIN, type Color, type Palette } from "./colors";
   import { playback } from "./playback.svelte";
   import { scene } from "./backdrop.svelte";
+  import { look } from "./look.svelte";
+  import { settings } from "./settings.svelte";
 
   const WIDTH = 160, HEIGHT = 100;
   const FADE_MS = 1100;
   /** It drifts too slowly for more pictures a second than this to be noticed. */
   const DRIFT_MS = 83;
 
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const cover = $derived(playback.current ? playback.current.song.cover : scene.cover);
+  const chosen = $derived(paletteFor(settings.now.background));
+  const picture = $derived(settings.now.background === "picture" ? settings.now.picture : "");
   let canvas: HTMLCanvasElement;
   let from: Palette = PLAIN, goal: Palette = PLAIN;
   let since = -Infinity, time = 0, last = 0, next = 0;
 
-  const faded = () => (calm.matches ? 1 : Math.min(1, (performance.now() - since) / FADE_MS));
+  const faded = () => (look.calm ? 1 : Math.min(1, (performance.now() - since) / FADE_MS));
 
   function colorsNow(): Palette {
     const part = faded();
@@ -53,7 +56,7 @@
       last = now;
       draw();
     }
-    next = fading || (playback.playing && !calm.matches) ? requestAnimationFrame(step) : 0;
+    next = fading || (playback.playing && !look.calm) ? requestAnimationFrame(step) : 0;
     // The last picture of a fade is the finished one.
     if (!next) draw();
   }
@@ -66,14 +69,16 @@
   });
 
   $effect(() => {
-    const wanted = cover;
-    void (wanted ? colorsOf(wanted) : Promise.resolve(PLAIN)).then(colors => {
-      if (wanted !== cover || colors === goal) return;
+    const fixed = chosen, { shown } = scene;
+    let late = false;
+    void (fixed || !shown ? Promise.resolve(fixed ?? PLAIN) : colorsOf(shown)).then(colors => {
+      if (late || colors === goal) return;
       from = colorsNow();
       goal = colors;
       since = performance.now();
       wake();
     });
+    return () => { late = true; };
   });
 
   $effect(() => {
@@ -82,7 +87,10 @@
 </script>
 
 <canvas bind:this={canvas} width={WIDTH} height={HEIGHT} aria-hidden="true"></canvas>
+{#if picture}<img src={pictureUrl(picture)} alt="" />{/if}
 
 <style>
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  canvas, img { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  /* Dark enough for white text, whatever is in it. */
+  img { object-fit: cover; filter: brightness(.36); }
 </style>

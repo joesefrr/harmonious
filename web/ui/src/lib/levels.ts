@@ -2,9 +2,10 @@
 import { dim, type Color } from "./colors";
 import { SIZE, Spectrum } from "./spectrum";
 
+/** How many bars there are unless someone chose otherwise. */
 export const BANDS = 48;
-/** The bands below about 150 Hz. */
-const BASS_BANDS = 11;
+/** Which part of the bands is below about 150 Hz. */
+const BASS_PART = 11 / 48;
 
 /** Where the sound comes from: the browser's analyser. */
 export interface Ear {
@@ -14,28 +15,39 @@ export interface Ear {
 
 export class Levels {
   /** How high each band stands, from 0 to 1, bass first. */
-  readonly shown = new Float32Array(BANDS);
+  readonly shown: Float32Array;
   /** From 0 to 1. */
   bass = 0;
-  #spectrum = new Spectrum(BANDS);
+  #spectrum: Spectrum;
   #window = new Float32Array(SIZE);
-  #heard = new Float32Array(BANDS);
+  #heard: Float32Array;
 
-  /** Moves on towards what is heard, or towards silence without an `ear`. False once at rest. */
-  step(ear: Ear | null): boolean {
+  constructor(readonly bands = BANDS) {
+    this.shown = new Float32Array(bands);
+    this.#heard = new Float32Array(bands);
+    this.#spectrum = new Spectrum(bands);
+  }
+
+  /**
+   * Moves on towards what is heard, or towards silence without an `ear`. False once at rest. How far
+   * it swings is multiplied by `sensitivity`.
+   */
+  step(ear: Ear | null, sensitivity = 1): boolean {
     const heard = this.#heard, { shown } = this;
     if (ear) {
       ear.getFloatTimeDomainData(this.#window);
       this.#spectrum.analyze(this.#window, ear.context.sampleRate, heard);
+      if (sensitivity !== 1) for (let i = 0; i < heard.length; i++) heard[i] = Math.min(1, heard[i]! * sensitivity);
     } else heard.fill(0);
     let moving = false;
     // Quick to rise with a beat and slow to fall back, so that it reads as movement and not flicker.
-    for (let i = 0; i < BANDS; i++) {
+    for (let i = 0; i < shown.length; i++) {
       shown[i]! += (heard[i]! - shown[i]!) * (heard[i]! > shown[i]! ? 0.7 : 0.22);
       if (shown[i]! > 0.005) moving = true;
       else shown[i] = 0;
     }
-    const low = heard.subarray(0, BASS_BANDS).reduce((sum, level) => sum + level, 0) / BASS_BANDS;
+    const bass = Math.max(1, Math.round(shown.length * BASS_PART));
+    const low = heard.subarray(0, bass).reduce((sum, level) => sum + level, 0) / bass;
     // Raised to a power so that the beat stands out from the steady part.
     this.bass += (low ** 3 - this.bass) * 0.5;
     if (this.bass > 0.005) moving = true;

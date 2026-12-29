@@ -16,7 +16,7 @@ use crate::{
     jellyfin::Jellyfin,
     library,
     limits::Limiter,
-    music, pages,
+    music, pages, playlists, settings,
     store::Store,
     test_api, visitor,
 };
@@ -56,6 +56,8 @@ pub fn router(app: Arc<App>) -> Router {
     let api = accounts::routes()
         .merge(music::routes())
         .merge(library::routes())
+        .merge(playlists::routes())
+        .merge(settings::routes())
         .nest("/test", test_api::routes())
         .route("/health", get(|| async { "ok" }))
         .layer(middleware::from_fn(visitor::only_our_pages));

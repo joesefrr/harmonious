@@ -1,4 +1,4 @@
-/** Choices are kept in this browser, until W5 keeps them for each person. */
+/** What is kept in this browser, as it suits the device: see settings.svelte.ts for what suits a person. */
 
 /** Null if it was never chosen. */
 export function recall(name: string): string | null {

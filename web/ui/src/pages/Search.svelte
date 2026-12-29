@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
   import { gradientFor } from "../lib/colors";
   import { Found } from "../lib/found.svelte";
-  import { glass } from "../lib/glass";
   import Groups from "../lib/Groups.svelte";
   import Icon from "../lib/Icon.svelte";
   import { genres } from "../lib/library.svelte";
@@ -55,7 +54,7 @@
 
 <div class="page">
   <h1 class="unseen">Search</h1>
-  <div class="find capsule" role="search" {@attach glass(look.glass, look.frost)}>
+  <div class="find capsule" role="search" {@attach look.pane}>
     <Icon name="search" />
     <input type="search" placeholder="Artists, albums, songs and playlists" aria-label="Search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"
       bind:this={input} bind:value={typed} oninput={type} onkeydown={event => { if (event.key === "Enter") submit(); }} />

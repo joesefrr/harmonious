@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Card from "../lib/Card.svelte";
-  import { glass } from "../lib/glass";
-  import { HomeData, homeRows } from "../lib/home.svelte";
+  import { HomeData, homeRow } from "../lib/home.svelte";
   import Icon from "../lib/Icon.svelte";
   import { playSongs } from "../lib/library.svelte";
   import { look } from "../lib/look.svelte";
+  import { settings } from "../lib/settings.svelte";
   import { router } from "../lib/router.svelte";
   import { scene } from "../lib/backdrop.svelte";
   import Strip from "../lib/Strip.svelte";
@@ -15,11 +16,17 @@
   const picks = $derived(home.picks ?? []);
   const pick = $derived(picks[home.pick]);
   const album = $derived(pick?.song?.albumId);
-  const empty = $derived(home.picks?.length === 0 && look.rows.every(name => home.rows.get(name)?.length === 0));
-  const rows = $derived(look.rows.map(name => ({ ...homeRows[name], name, items: home.rows.get(name) })));
+  const rows = $derived(settings.now.rows.filter(({ on }) => on).map(row => ({ ...homeRow(row), id: row.id, items: home.rows.get(row.id) })));
+  const empty = $derived(home.picks?.length === 0 && rows.length > 0 && rows.every(({ items }) => items?.length === 0));
+  const wanted = $derived(`${settings.now.banner} ${rows.map(({ id }) => id).join()}`);
   /** Holds the place of a row that is on its way. */
   const unknown = Array.from({ length: 9 }, () => undefined);
 
+  // Coming back from the settings, other rows may be wanted than were loaded.
+  $effect(() => {
+    void wanted;
+    untrack(() => void home.load());
+  });
   $effect(() => {
     if (pick) scene.cover = pick.cover;
   });
@@ -29,24 +36,24 @@
 
 <h1 class="unseen">Home</h1>
 
-{#if pick || (home.picks === null && !home.problem)}
+{#if pick || (home.picks === null && settings.now.banner !== "off" && !home.problem)}
   <section class="hero" aria-label="Suggestions">
     <div class="art">
       {#key pick?.id}{#if pick?.cover}<img src={coverUrl(pick.cover, 900)} alt="" />{/if}{/key}
     </div>
     <div class="words">
       {#if pick}
-        <div class="why">{home.favorites ? "From your favorites" : "From your library"}</div>
+        <div class="why">{home.why}</div>
         <h2>{pick.name}</h2>
         <div class="why">{pick.by}</div>
         <div class="go">
           <button class="btn main" onclick={() => playSongs(picks, home.pick)}><Icon name="play" />Play</button>
-          {#if album}<a class="btn capsule" href={`/album/${album}`} data-key="hero-album" {@attach glass(look.glass, look.frost)}>Go to album</a>{/if}
+          {#if album}<a class="btn capsule" href={`/album/${album}`} data-key="hero-album" {@attach look.pane}>Go to album</a>{/if}
         </div>
       {/if}
     </div>
     {#if picks.length > 1}
-      <div class="picks" role="group" aria-label="Choose a song" {@attach glass(look.glass, look.frost)}>
+      <div class="picks" role="group" aria-label="Choose a song" {@attach look.pane}>
         {#each picks as song, n (song.id)}
           <button aria-pressed={n === home.pick} aria-label={`${song.name}, ${song.by}`} onclick={() => (home.pick = n)}>
             {#if song.cover}<img src={coverUrl(song.cover, 64)} alt="" />{/if}
@@ -57,24 +64,26 @@
   </section>
 {/if}
 
-<div class={["rows", { plain: !pick && (home.picks !== null || home.problem) }]}>
+<div class={["rows", { plain: !pick && (home.picks !== null || settings.now.banner === "off" || home.problem) }]}>
   {#if home.problem}
     <div class="trouble"><p class="error" role="alert">{home.problem}</p><button class="btn" onclick={() => home.load()}>Try again</button></div>
   {:else if empty}
     <p class="soft nothing">There is no music on this server yet.</p>
+  {:else if !rows.length && !pick && home.picks}
+    <p class="soft nothing">Nothing is chosen for this page. <a class="link" href="/settings/layout">Choose what it shows</a></p>
   {/if}
-  {#each rows as { name, title, shape, items } (name)}
+  {#each rows as { id, title, shape, items } (id)}
     {#if items ? items.length : !home.problem}
       <Strip {title} stacked={shape === "tile"}>
         {#each items ?? unknown as item, n (n)}
           {#if shape === "tile"}
-            <Tile {item} spot={name} onplay={() => items && playSongs(items, n)} />
+            <Tile {item} spot={id} onplay={() => items && playSongs(items, n)} />
           {:else}
-            <Card {item} spot={name} poster={shape === "poster"} />
+            <Card {item} spot={id} poster={shape === "poster"} />
           {/if}
         {/each}
       </Strip>
-    {:else if name === "played" && !home.problem && !empty}
+    {:else if id === "played" && !home.problem && !empty}
       <p class="soft hint">Songs you play often show up here.</p>
     {/if}
   {/each}
@@ -102,7 +111,7 @@
   .picks button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2.5px #fff; }
   .picks img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-  .rows { padding-bottom: 150px; display: grid; gap: 44px; grid-template-columns: minmax(0, 1fr); }
+  .rows { padding-bottom: 150px; display: grid; gap: calc(44px * var(--air)); grid-template-columns: minmax(0, 1fr); }
   .plain { padding-top: 104px; }
   .hint { padding: 0 var(--side); }
 
@@ -115,6 +124,6 @@
     .go { margin-top: 20px; }
     .picks { justify-content: space-between; }
     .picks button { flex: 1; width: auto; height: auto; aspect-ratio: 1; }
-    .rows { gap: 32px; padding-bottom: 230px; }
+    .rows { gap: calc(32px * var(--air)); padding-bottom: 230px; }
   }
 </style>

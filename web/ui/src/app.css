@@ -3,7 +3,10 @@
   --text: 1;
   --round: 1;
   --accent: #fff;
-  --cover: 200px;
+  /* How large covers are, and how far things are apart, next to how they were drawn. */
+  --size: 1;
+  --air: 1;
+  --cover: calc(200px * var(--size));
   --side: clamp(16px, 4vw, 64px);
   --spring: cubic-bezier(.3, 1.35, .45, 1);
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -55,7 +58,13 @@ input[type=range], input[type=checkbox] { accent-color: #fff; }
 .flip { display: flex; gap: 10px; align-items: center; min-height: 42px; cursor: pointer; }
 .flip input { width: 20px; height: 20px; }
 
+:root[data-motion=less] * { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Where something is typed. */
+.field { flex: 1; min-width: 0; height: 46px; padding: 0 18px; border: 0; border-radius: 99px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.field::placeholder { color: rgba(255,255,255,.7); }
+.field:focus { outline: 0; box-shadow: inset 0 0 0 2px #fff; }
 
 /* What cards are filled with. */
 .pane { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }

@@ -2,15 +2,18 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Account } from "./lib/api";
+  import Apply from "./lib/Apply.svelte";
   import { arrows } from "./lib/arrows";
+  import { onShortcut } from "./lib/commands";
   import Floating from "./lib/Floating.svelte";
-  import { glass } from "./lib/glass";
   import Logo from "./lib/Logo.svelte";
   import { look } from "./lib/look.svelte";
   import MiniPlayer from "./lib/MiniPlayer.svelte";
   import { menu, say } from "./lib/notices.svelte";
   import { playback } from "./lib/playback.svelte";
+  import { playlists } from "./lib/playlists.svelte";
   import { router } from "./lib/router.svelte";
+  import SavePlaylist from "./lib/SavePlaylist.svelte";
   import Scene from "./lib/Scene.svelte";
   import Selected from "./lib/Selected.svelte";
   import { selection } from "./lib/selection.svelte";
@@ -23,6 +26,7 @@
   import Library from "./pages/Library.svelte";
   import Player from "./pages/Player.svelte";
   import Search from "./pages/Search.svelte";
+  import Settings from "./pages/Settings.svelte";
 
   const { account }: { account: Account } = $props();
   const view = $derived(viewOf(router.path));
@@ -54,6 +58,7 @@
 
   function openAccount(button: HTMLElement) {
     menu.open([
+      { label: "Settings", act: () => router.go("/settings") },
       { label: "Test the glass", act: () => location.assign("/glass") },
       { label: "Test the sound", act: () => location.assign("/audio") },
       { label: `Sign out ${account.userName}`, act: () => void session.end().catch(failure => say(explain(failure))) },
@@ -61,16 +66,17 @@
   }
 </script>
 
-<svelte:window onscroll={() => (scrolled = scrollY > 60)} />
+<svelte:window onscroll={() => (scrolled = scrollY > 60)} onkeydown={onShortcut} />
 
+<Apply />
 <Scene />
 <!-- The player covers everything, and has the same controls and more. -->
 {#if view.page !== "player"}
   <header>
     <a class={["brand", { scrolled }]} href="/" aria-label="Harmonious, home"><Logo /></a>
     <div class="nav"><Tabs items={places} current={place} label="Main" /></div>
-    <div class="mine capsule" {@attach glass(look.glass, look.frost)}>
-      <button class="icon" aria-haspopup="menu" aria-label="Account" title={`${account.userName} on ${account.serverName}`} onclick={event => openAccount(event.currentTarget)}>
+    <div class="mine capsule" {@attach look.pane}>
+      <button class="icon" aria-haspopup="menu" aria-label="Settings and account" title={`${account.userName} on ${account.serverName}`} onclick={event => openAccount(event.currentTarget)}>
         <b>{(account.userName[0] ?? "?").toUpperCase()}</b>
       </button>
     </div>
@@ -84,6 +90,7 @@
     {:else if view.page === "detail"}<Detail kind={view.kind} id={view.id} />
     {:else if view.page === "search"}<Search />
     {:else if view.page === "player"}<Player />
+    {:else if view.page === "settings"}<Settings section={view.section} {account} />
     {:else}
       <div class="page"><h1>There is no such page</h1><p class="lost"><a class="btn" href="/">Go to the home page</a></p></div>
     {/if}
@@ -92,6 +99,7 @@
 
 {#if playback.current && view.page !== "player"}<MiniPlayer song={playback.current.song} />{/if}
 {#if selection.size}<Selected raised={!!playback.current} />{/if}
+{#if playlists.bundle}<SavePlaylist bundle={playlists.bundle} />{/if}
 <Floating />
 
 <style>

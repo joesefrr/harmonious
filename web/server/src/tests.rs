@@ -154,6 +154,22 @@ async fn sound(
     range::respond(&headers, "audio/flac", b"0123456789".to_vec())
 }
 
+async fn new_playlist(State(fake): Shared, uri: Uri, Json(body): Json<Value>) -> Json<Value> {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), body));
+    Json(json!({ "Id": OTHER }))
+}
+
+/// Like the real one, it refuses to change a playlist that isn't the visitor's.
+async fn more_songs(
+    State(fake): Shared,
+    uri: Uri,
+    Path(id): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> StatusCode {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), json!(query)));
+    if id == OTHER { StatusCode::NO_CONTENT } else { StatusCode::FORBIDDEN }
+}
+
 async fn told(State(fake): Shared, uri: Uri, Json(body): Json<Value>) -> StatusCode {
     fake.lock().unwrap().heard.push((uri.path().to_owned(), body));
     StatusCode::NO_CONTENT
@@ -178,6 +194,8 @@ async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
         .route("/Audio/{id}/{file}", get(sound))
         .route("/Audio/{id}/Lyrics", get(lyrics))
         .route("/Songs/{id}/InstantMix", get(mix))
+        .route("/Playlists", post(new_playlist))
+        .route("/Playlists/{id}/Items", post(more_songs))
         .route("/Sessions/Playing", post(told))
         .route("/Sessions/Playing/{what}", post(told))
         .with_state(fake.clone());
@@ -395,7 +413,11 @@ async fn songs_play_as_they_are_or_converted() {
         let request = ann.client.get(format!("{server}/api/songs/{OTHER}/converted?from=12.5"));
         assert_eq!(ann.send(request).await.0, StatusCode::OK);
     }
+    let request = ann.client.get(format!("{server}/api/songs/{SONG}/converted?kbps=128"));
+    assert_eq!(ann.send(request).await.0, StatusCode::OK);
     let heard = fake.lock().unwrap().heard.clone();
+    assert_eq!(heard[1].1["audioBitRate"], "320000");
+    assert_eq!(heard[3].1["audioBitRate"], "128000");
     assert_eq!(heard[0].1["static"], "true");
     assert_eq!(heard[1].0, format!("/Audio/{OTHER}/stream.mp3"));
     assert_eq!(heard[1].1["startTimeTicks"], "125000000");
@@ -454,6 +476,67 @@ async fn the_player_gets_lyrics_and_similar_songs() {
     let heard = fake.lock().unwrap().heard.clone();
     assert_eq!(heard[0].0, format!("/Songs/{SONG}/InstantMix"));
     assert_eq!(heard[0].1["limit"], "500");
+}
+
+#[tokio::test]
+async fn playlists_can_be_made_and_added_to() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    let playlists = format!("{server}/api/playlists");
+    let wanted = json!({ "name": " Late drive ", "songs": [SONG] });
+    assert_eq!(ann.post(playlists.clone(), wanted.clone()).await.0, StatusCode::UNAUTHORIZED);
+    ann.sign_in(&server, "ann", "right").await;
+
+    assert_eq!(ann.post(playlists.clone(), wanted).await, (StatusCode::OK, json!({ "id": OTHER })));
+    let nameless = json!({ "name": " ", "songs": [] });
+    assert_eq!(ann.post(playlists.clone(), nameless).await.0, StatusCode::BAD_REQUEST);
+
+    let more = json!({ "songs": vec![SONG; 150] });
+    let (status, _) = ann.post(format!("{playlists}/{OTHER}/songs"), more.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = ann.post(format!("{playlists}/{SONG}/songs"), more).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let strange = json!({ "songs": ["../x"] });
+    assert_eq!(ann.post(format!("{playlists}/{OTHER}/songs"), strange).await.0, StatusCode::BAD_REQUEST);
+
+    let heard = fake.lock().unwrap().heard.clone();
+    assert_eq!(heard[0].0, "/Playlists");
+    assert_eq!((&heard[0].1["Name"], &heard[0].1["Ids"]), (&json!("Late drive"), &json!([SONG])));
+    assert_eq!((&heard[0].1["UserId"], &heard[0].1["IsPublic"]), (&json!("id-ann"), &json!(false)));
+    // In two parts, so that the address isn't too long, and then the one that was refused.
+    let counts: Vec<usize> =
+        heard[1..].iter().map(|(_, query)| query["ids"].as_str().unwrap().split(',').count()).collect();
+    assert_eq!(counts, [100, 50, 100]);
+}
+
+#[tokio::test]
+async fn settings_follow_a_person_to_another_browser() {
+    let folder = Folder::new();
+    let (jellyfin, _) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let (settings, picture) = (format!("{server}/api/settings"), format!("{server}/api/picture"));
+    let (mut desk, mut phone, mut bo) = (Browser::default(), Browser::default(), Browser::default());
+    assert_eq!(desk.post(settings.clone(), json!({ "round": 50 })).await.0, StatusCode::UNAUTHORIZED);
+    desk.sign_in(&server, "ann", "right").await;
+    phone.sign_in(&server, "ann", "right").await;
+    bo.sign_in(&server, "bo", "right").await;
+
+    assert_eq!(desk.post(settings.clone(), json!({ "round": 50 })).await.0, StatusCode::NO_CONTENT);
+    let request = phone.client.get(&settings);
+    assert_eq!(phone.send(request).await, (StatusCode::OK, json!({ "round": 50 })));
+    let request = bo.client.get(&settings);
+    assert_eq!(bo.send(request).await, (StatusCode::OK, json!({})));
+
+    let request = desk.client.post(&picture).body("<svg></svg>");
+    assert_eq!(desk.send(request).await.0, StatusCode::BAD_REQUEST);
+    let request = desk.client.post(&picture).body(b"\xFF\xD8\xFF rest".to_vec());
+    assert_eq!(desk.send(request).await.0, StatusCode::NO_CONTENT);
+    let request = phone.client.get(&picture);
+    assert_eq!(phone.send(request).await.0, StatusCode::OK);
+    let request = bo.client.get(&picture);
+    assert_eq!(bo.send(request).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

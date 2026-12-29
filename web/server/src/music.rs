@@ -27,6 +27,8 @@ pub struct Song {
     pub seconds: f64,
     /// Whether this browser can play the file as it is.
     pub direct: bool,
+    /// How much data it takes as it is, in kilobits a second.
+    pub kbps: Option<u32>,
     pub track_gain: Option<f32>,
     pub album_gain: Option<f32>,
 }
@@ -72,6 +74,8 @@ struct Conversion {
     /// For exact gapless, as MP3 adds a little silence at both ends.
     #[serde(default)]
     lossless: bool,
+    /// The quality, in kilobits a second. Lossless sound has no use for it.
+    kbps: Option<u32>,
 }
 
 type Shared = State<Arc<App>>;
@@ -130,7 +134,8 @@ async fn converted(
     Query(asked): Query<Conversion>,
 ) -> Result<Response, Problem> {
     let session = allowed(&app, &visitor, &id)?;
-    Ok(app.jellyfin.converted(&session, &id, asked.from, asked.lossless).await)
+    let kbps = asked.kbps.unwrap_or(320).clamp(64, 320);
+    Ok(app.jellyfin.converted(&session, &id, asked.from, asked.lossless, kbps).await)
 }
 
 async fn playing(

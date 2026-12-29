@@ -1,6 +1,5 @@
 <!-- The menu and the short messages that float over every page: see notices.svelte.ts. -->
 <script lang="ts">
-  import { glass } from "./glass";
   import { look } from "./look.svelte";
   import { menu, message, type Choice } from "./notices.svelte";
 
@@ -40,8 +39,8 @@
 
 {#if menu.choices.length}
   {#key menu.choices}
-    <div class="menu dense" role="menu" tabindex="-1" onkeydown={keys} {@attach glass(look.glass, look.frost)} {@attach place}>
-      {#each menu.choices as choice (choice.label)}
+    <div class="menu dense" role="menu" tabindex="-1" onkeydown={keys} {@attach look.pane} {@attach place}>
+      {#each menu.choices as choice, n (n)}
         <button role="menuitem" onclick={() => choose(choice)}>{choice.label}</button>
       {/each}
     </div>

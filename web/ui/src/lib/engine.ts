@@ -6,6 +6,8 @@
  * With `exact` on, neighbouring songs of an album are decoded whole and joined to the sample.
  * iPhones get a single element, as they may not start a second one while locked.
  */
+import { fadeLevels } from "./fade";
+import { mustConvert } from "./formats";
 import { Output } from "./output";
 import type { Entry } from "./queue";
 import { remedyFor, retryDelayMs } from "./reconnect";
@@ -16,6 +18,10 @@ export interface Host {
   following(): Entry | null;
   partOfAlbum(entry: Entry): boolean;
   volume(entry: Entry): number;
+  /** The most data a song may take, in kilobits a second; null for no limit. */
+  quality(): number | null;
+  /** For how many seconds one song fades into another; 0 if it doesn't. */
+  fade(from: Entry, to: Entry): number;
   /** The current song ended by itself, and `entry` is playing now; null at the end of the queue. */
   moved(entry: Entry | null): void;
   /** Something may have changed. Also called four times a second while there is a song. */
@@ -29,6 +35,8 @@ const TICK_MS = 250;
 const PREPARE_SECONDS = 30;
 /** How long before the end to set a timer for the exact moment. */
 const TIMER_SECONDS = 1.2;
+/** How often the volumes change during a fade. */
+const FADE_STEP_MS = 40;
 /** Decoding a song this long would take over 200 MB. */
 const LONGEST_WHOLE_SECONDS = 600;
 /** Trouble this much further on is new trouble. */
@@ -49,8 +57,10 @@ export class Engine implements VoiceEvents {
   #volume = 1;
   #now: Part | null = null;
   #next: Part | null = null;
-  /** The song before, while its last moment is still heard. */
-  #leaving: Voice | null = null;
+  /** The song before, while its end is still heard. */
+  #leaving: Part | null = null;
+  /** How far the current song has come in over the one before, from 0 to 1. */
+  #fade: { part: number; timer: number } | null = null;
   #wanted = false;
   /** Safari lets an element start later by itself only if it was touched during a tap or click. */
   #unlocked = false;
@@ -116,12 +126,19 @@ export class Engine implements VoiceEvents {
   }
 
   #setVolumes() {
-    for (const part of [this.#now, this.#next]) if (part) this.#setVolumeOf(part);
+    for (const part of [this.#leaving, this.#now, this.#next]) if (part) this.#setVolumeOf(part);
   }
 
-  #setVolumeOf({ entry, voice }: Part) {
+  #setVolumeOf(part: Part) {
+    const { entry, voice } = part;
     const processed = voice instanceof WholeVoice || (voice instanceof StreamedVoice && this.#output?.has(voice.audio));
-    voice.setVolume(this.host.volume(entry) * (processed ? 1 : this.#volume));
+    voice.setVolume(this.host.volume(entry) * (processed ? 1 : this.#volume) * this.#levelOf(part));
+  }
+
+  #levelOf(part: Part): number {
+    if (!this.#fade) return 1;
+    const { leaving, coming } = fadeLevels(this.#fade.part);
+    return part === this.#leaving ? leaving : part === this.#now ? coming : 1;
   }
 
   /** Sound that goes through Web Audio is silent while its clock stands still. */
@@ -193,7 +210,11 @@ export class Engine implements VoiceEvents {
 
   setExact(on: boolean) {
     this.#exact = on && this.canProcess;
-    // Songs that are playing carry on as they are; the change starts with the next one.
+    this.renew();
+  }
+
+  /** Call when it has changed how songs are to be loaded. The current one carries on as it is. */
+  renew() {
     this.#dropNext();
     this.refresh();
   }
@@ -219,8 +240,33 @@ export class Engine implements VoiceEvents {
   #endHandover() {
     clearTimeout(this.#handover);
     this.#handover = 0;
-    this.#leaving?.dispose();
+    this.#leaving?.voice.dispose();
     this.#leaving = null;
+    if (!this.#fade) return;
+    clearInterval(this.#fade.timer);
+    this.#fade = null;
+    this.#setVolumes();
+  }
+
+  #startFade(seconds: number) {
+    const started = performance.now();
+    const step = () => {
+      if (!this.#fade) return;
+      this.#fade.part = (performance.now() - started) / 1000 / seconds;
+      if (this.#fade.part >= 1) this.#endHandover();
+      else this.#setVolumes();
+    };
+    this.#fade = { part: 0, timer: window.setInterval(step, FADE_STEP_MS) };
+    this.#setVolumes();
+  }
+
+  /** For how long a song fades into `to`. That takes two sounds at once. */
+  #fadeInto(from: Part, to: Entry) { return this.canProcess ? this.host.fade(from.entry, to) : 0; }
+
+  /** Seconds until the end of a song. A converted one doesn't know, but Jellyfin does. */
+  #left({ entry, voice }: Part) {
+    const { seconds } = entry.song;
+    return Math.min(voice.left(), seconds > 0 ? seconds - voice.position() : Infinity);
   }
 
   #start(part: Part) {
@@ -244,21 +290,23 @@ export class Engine implements VoiceEvents {
   }
 
   #voice(entry: Entry, at: number): Voice {
-    const { song } = entry;
-    const converted = !song.direct || this.#convert.has(song.id);
-    if (this.#exact && this.#fitsWhole(entry) && this.host.partOfAlbum(entry)) {
+    const { song } = entry, quality = this.host.quality();
+    const converted = mustConvert(song, quality) || this.#convert.has(song.id);
+    // With a limit, songs are converted to MP3, which has a little silence at both ends.
+    const whole = this.#exact && !(converted && quality !== null);
+    if (whole && this.#fitsWhole(entry) && this.host.partOfAlbum(entry)) {
       const { context, input } = this.#output ??= new Output(this.#volume);
       const voice = new WholeVoice(context, input, song, converted, this);
       if (at) voice.seek(at);
       return voice;
     }
-    const voice = new StreamedVoice(this.#freeElement()!, song, converted, this);
+    const voice = new StreamedVoice(this.#freeElement()!, song, converted, quality, this);
     voice.load(at);
     return voice;
   }
 
   #freeElement(): HTMLAudioElement | undefined {
-    const used = [this.#now?.voice, this.#next?.voice, this.#leaving].map(voice => voice instanceof StreamedVoice && voice.audio);
+    const used = [this.#now, this.#next, this.#leaving].map(part => part?.voice).map(voice => voice instanceof StreamedVoice && voice.audio);
     // The current song has been disposed of by the time a new one needs its element.
     return this.#elements.find(audio => !used.includes(audio)) ?? this.#elements.find(audio => !audio.hasAttribute("src"));
   }
@@ -270,13 +318,18 @@ export class Engine implements VoiceEvents {
     if (!this.#wanted || this.#broken) return;
     const { voice } = now;
     if (!this.#next && voice.sounding) this.#prepare(now);
-    const joined = voice instanceof WholeVoice && this.#next?.voice instanceof WholeVoice;
-    if (this.#next && !joined && !this.#handover && voice.left() < TIMER_SECONDS) {
+    const next = this.#next;
+    if (!next || this.#handover) return;
+    const fade = this.#fadeInto(now, next.entry);
+    if (!fade && voice instanceof WholeVoice && next.voice instanceof WholeVoice) return;
+    /** Seconds until the next song starts. */
+    const left = () => (fade ? this.#left(now) - fade : voice.left());
+    if (left() < TIMER_SECONDS) {
       this.#handover = window.setTimeout(() => {
         this.#handover = 0;
         // If the song was held up meanwhile, the next look sets a new timer.
-        if (this.#wanted && now === this.#now && voice.left() < 0.15) this.#moveOn();
-      }, Math.max(0, voice.left() * 1000));
+        if (this.#wanted && now === this.#now && left() < 0.15) this.#moveOn();
+      }, Math.max(0, left() * 1000));
     }
   }
 
@@ -293,19 +346,22 @@ export class Engine implements VoiceEvents {
 
   /** Joins the next song to this one, when both are decoded. */
   #join() {
-    const now = this.#now?.voice, next = this.#next?.voice;
+    if (!this.#now || !this.#next || this.#fadeInto(this.#now, this.#next.entry)) return;
+    const now = this.#now.voice, next = this.#next.voice;
     if (now instanceof WholeVoice && next instanceof WholeVoice && now.scheduled && next.ready) next.schedule(now.endsAt);
   }
 
   /** The current song has ended, or is about to. */
   #moveOn() {
-    const old = this.#now!.voice, next = this.#next;
+    const now = this.#now!, old = now.voice, next = this.#next;
+    const fade = next ? Math.min(this.#fadeInto(now, next.entry), this.#left(now)) : 0;
     this.#settle();
     if (next) {
       this.#next = null;
-      if (old.sounding && old.left() > 0) this.#leaving = old;
+      if (old.sounding && old.left() > 0) this.#leaving = now;
       else old.dispose();
       this.#start(next);
+      if (this.#leaving && fade > 0) this.#startFade(fade);
       this.host.moved(next.entry);
       return;
     }
@@ -331,7 +387,7 @@ export class Engine implements VoiceEvents {
   }
 
   ended(voice: Voice) {
-    if (voice === this.#leaving) {
+    if (voice === this.#leaving?.voice) {
       voice.dispose();
       this.#leaving = null;
     }
@@ -345,7 +401,7 @@ export class Engine implements VoiceEvents {
   }
 
   failed(voice: Voice) {
-    if (voice === this.#leaving) {
+    if (voice === this.#leaving?.voice) {
       voice.dispose();
       this.#leaving = null;
       return;

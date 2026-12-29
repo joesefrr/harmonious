@@ -109,8 +109,12 @@ pub enum Sort {
     Name,
     Artist,
     Newest,
+    /// What came to the server last.
+    Added,
     /// The most played first, without those never played.
     Played,
+    /// What was played last.
+    Recent,
     Random,
 }
 
@@ -127,6 +131,8 @@ pub struct Listing {
     sort: Sort,
     /// The ID of a genre.
     genre: Option<String>,
+    /// The first year of ten, such as 1990.
+    decade: Option<u16>,
     search: Option<String>,
     #[serde(default)]
     favorites: bool,
@@ -188,6 +194,10 @@ impl Listing {
         if self.genre.is_some() {
             query.push(("genreIds", id(&self.genre)?));
         }
+        if let Some(first) = self.decade {
+            let years: Vec<String> = (0..10).map(|n| first.saturating_add(n).to_string()).collect();
+            query.push(("years", years.join(",")));
+        }
         if let Some(search) = self.search.as_deref().map(str::trim).filter(|search| !search.is_empty()) {
             query.push(("searchTerm", search.to_owned()));
         }
@@ -201,7 +211,7 @@ impl Listing {
         if let List::Artists = self.list {
             return Ok(("/Artists/AlbumArtists".to_owned(), query));
         }
-        if let Sort::Played = self.sort {
+        if let Sort::Played | Sort::Recent = self.sort {
             query.push(("filters", "IsPlayed".to_owned()));
         }
         query.push(("includeItemTypes", kind.to_owned()));
@@ -230,7 +240,9 @@ impl Listing {
                 "Descending,Descending,Ascending,Ascending,Ascending,Ascending",
             ),
             (_, Sort::Newest) => ("ProductionYear,PremiereDate,SortName", "Descending,Descending,Ascending"),
+            (_, Sort::Added) => ("DateCreated,SortName", "Descending,Ascending"),
             (_, Sort::Played) => ("PlayCount,SortName", "Descending,Ascending"),
+            (_, Sort::Recent) => ("DatePlayed,SortName", "Descending,Ascending"),
             (_, Sort::Random) => ("Random", "Ascending"),
         }
     }
@@ -317,6 +329,7 @@ mod tests {
             limit: None,
             sort: Sort::Name,
             genre: None,
+            decade: None,
             search: None,
             favorites: false,
             before: None,
@@ -351,6 +364,22 @@ mod tests {
         assert_eq!((value(&asked, "genreIds"), value(&asked, "searchTerm")), (Some(ID), Some("sea")));
         assert_eq!((value(&asked, "isFavorite"), value(&asked, "nameLessThan")), (Some("true"), Some("C")));
         assert_eq!(value(&asked, "sortOrder"), Some("Descending,Descending,Ascending"));
+    }
+
+    #[test]
+    fn a_decade_is_ten_years() {
+        let asked = Listing { decade: Some(1990), ..listing(List::Albums) }.question().unwrap();
+        assert_eq!(value(&asked, "years"), Some("1990,1991,1992,1993,1994,1995,1996,1997,1998,1999"));
+        assert_eq!(value(&listing(List::Albums).question().unwrap(), "years"), None);
+    }
+
+    #[test]
+    fn what_was_never_played_is_not_recent() {
+        let asked = Listing { sort: Sort::Recent, ..listing(List::Songs) }.question().unwrap();
+        assert_eq!(value(&asked, "sortBy"), Some("DatePlayed,SortName"));
+        assert_eq!(value(&asked, "filters"), Some("IsPlayed"));
+        let asked = Listing { sort: Sort::Added, ..listing(List::Albums) }.question().unwrap();
+        assert_eq!((value(&asked, "sortBy"), value(&asked, "filters")), (Some("DateCreated,SortName"), None));
     }
 
     #[test]

@@ -65,7 +65,17 @@ text: string,
  */
 startMs: number | null, };
 
+export type MadePlaylist = { id: string, };
+
 export type Moment = "start" | "progress" | "stop";
+
+export type MoreSongs = { songs: Array<string>, };
+
+export type NewPlaylist = { name: string, 
+/**
+ * The IDs of its first songs, in order. There may be none.
+ */
+songs: Array<string>, };
 
 /**
  * Part of a list.
@@ -111,12 +121,16 @@ cover: string | null, seconds: number,
 /**
  * Whether this browser can play the file as it is.
  */
-direct: boolean, trackGain: number | null, albumGain: number | null, };
+direct: boolean, 
+/**
+ * How much data it takes as it is, in kilobits a second.
+ */
+kbps: number | null, trackGain: number | null, albumGain: number | null, };
 
 /**
  * Only for whole lists. What belongs to an album, artist or playlist has an order of its own.
  */
-export type Sort = "name" | "artist" | "newest" | "played" | "random";
+export type Sort = "name" | "artist" | "newest" | "added" | "played" | "recent" | "random";
 
 /**
  * What the page needs to know first.

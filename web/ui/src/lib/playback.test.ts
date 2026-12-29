@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { playable } from "./formats";
+import { fadeLevels, fadeSeconds } from "./fade";
+import { mustConvert, playable } from "./formats";
+import { volumeFor } from "./loudness";
 import { Queue } from "./queue";
 import { remedyFor, retryDelayMs } from "./reconnect";
 import { Reporter } from "./reporter";
 import type { Report, Song } from "./types";
 
 const song = (id: string, albumId: string | null = "album"): Song => ({
-  id, title: id, artist: "", album: "", albumId, cover: null, seconds: 200, direct: true, trackGain: null, albumGain: null,
+  id, title: id, artist: "", album: "", albumId, cover: null, seconds: 200, direct: true, kbps: 900, trackGain: null, albumGain: null,
 });
 const songs = [..."abcd"].map(id => song(id));
 const order = (queue: Queue) => queue.entries.map(entry => entry.song.id).join("");
@@ -90,6 +92,40 @@ describe("reconnecting", () => {
 
 it("tells the server only what the browser can play", () => {
   expect(playable(type => (type === "audio/mpeg" || type.includes("flac") ? "maybe" : ""))).toBe("mp3/mp3,mp4/flac,flac/flac,ogg/flac");
+});
+
+it("converts what the browser can't play, or what takes too much data", () => {
+  const [one] = songs;
+  expect(mustConvert(one!, null)).toBe(false);
+  expect(mustConvert(one!, 320)).toBe(true);
+  expect(mustConvert({ ...one!, kbps: 320 }, 320)).toBe(false);
+  // Jellyfin doesn't always know.
+  expect(mustConvert({ ...one!, kbps: null }, 128)).toBe(false);
+  expect(mustConvert({ ...one!, direct: false }, null)).toBe(true);
+});
+
+it("evens out loudness the way it was chosen", () => {
+  const levels = (partOfAlbum: boolean) => (["auto", "song", "album", "off"] as const).map(how => volumeFor(-20, -40, partOfAlbum, how).toFixed(2));
+  expect(levels(false)).toEqual(["0.10", "0.10", "0.01", "1.00"]);
+  expect(levels(true)).toEqual(["0.01", "0.10", "0.01", "1.00"]);
+});
+
+describe("fading", () => {
+  it("leaves albums and short songs alone", () => {
+    expect(fadeSeconds(song("a", "one"), song("b", "two"), 6)).toBe(6);
+    expect(fadeSeconds(song("a", "one"), song("b", "one"), 6)).toBe(0);
+    expect(fadeSeconds(song("a", null), song("b", null), 6)).toBe(6);
+    expect(fadeSeconds(song("a", "one"), { ...song("b", "two"), seconds: 9 }, 6)).toBe(3);
+    expect(fadeSeconds(song("a", "one"), song("b", "two"), 0)).toBe(0);
+  });
+  it("goes from one song to the other, equally loud", () => {
+    expect(fadeLevels(0)).toEqual({ leaving: 1, coming: 0 });
+    for (const part of [0.2, 0.5, 0.9]) {
+      const { leaving, coming } = fadeLevels(part);
+      expect(leaving ** 2 + coming ** 2).toBeCloseTo(1);
+    }
+    expect(fadeLevels(2).leaving).toBeCloseTo(0);
+  });
 });
 
 describe("reporting", () => {

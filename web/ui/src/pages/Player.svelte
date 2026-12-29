@@ -1,15 +1,16 @@
 <!-- The full player: the cover, the lyrics and the queue beside each other, or one of them on phones. -->
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import { glass } from "../lib/glass";
   import Heart from "../lib/Heart.svelte";
   import Icon from "../lib/Icon.svelte";
-  import { itemOf } from "../lib/library.svelte";
-  import { look, PARTS, type Part } from "../lib/look.svelte";
+  import { itemOf, saveQueue } from "../lib/library.svelte";
+  import { look } from "../lib/look.svelte";
   import { menu, say } from "../lib/notices.svelte";
   import { playback } from "../lib/playback.svelte";
+  import { PARTS, type Part } from "../lib/preferences";
   import { router } from "../lib/router.svelte";
   import Seek from "../lib/Seek.svelte";
+  import { settings } from "../lib/settings.svelte";
   import { coverUrl } from "../lib/text";
   import UpNext from "../lib/UpNext.svelte";
   import Visualizer from "../lib/Visualizer.svelte";
@@ -20,26 +21,29 @@
 
   // The same width as in the styles below.
   const phone = new MediaQuery("max-width: 760px");
-  const calm = new MediaQuery("prefers-reduced-motion: reduce");
 
   const song = $derived(playback.current?.song ?? null);
   const item = $derived(song && itemOf(song));
-  const showing = $derived((part: Part) => (phone.current ? look.part === part : look.parts.includes(part)));
-  const canVisualize = $derived(playback.canVisualize && !calm.current);
-  const style = $derived(canVisualize ? look.visualizer : "off");
-  const styleName = $derived(`Visualizer: ${look.visualizer}`);
+  const showing = $derived((part: Part) => (phone.current ? look.part === part : settings.now.parts.includes(part)));
+  const canVisualize = $derived(playback.canVisualize && !look.calm);
+  const style = $derived(canVisualize ? settings.now.visualizer : "off");
+  const styleName = $derived(`Visualizer: ${settings.now.visualizer}`);
   const note = $derived(playback.waiting ? "Loading…" : playback.converted ? "Converted by Jellyfin" : "");
   const loudness = $derived(playback.muted ? 0 : playback.volume);
 
   let sleeve = $state<HTMLElement | null>(null);
   let stage = $state<HTMLElement>();
   let deck = $state<HTMLElement>();
+  /** Whether the visualizer has the window to itself. */
+  let alone = $state(false);
 
   const close = () => router.back("/");
 
   function keys(event: KeyboardEvent) {
     // A menu that is open, or a song being dragged, is let go of first.
-    if (event.key === "Escape" && !event.defaultPrevented) close();
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (alone) void leaveAlone();
+    else close();
   }
 
   function choose(part: Part) {
@@ -53,40 +57,53 @@
     say(styleName);
   }
 
-  /** Here until W5 brings the settings. */
+  function goAlone() {
+    alone = true;
+    // Where the browser won't, it still fills the window.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  async function leaveAlone() {
+    alone = false;
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  }
+
+  $effect(() => {
+    // Without the visualizer or a song there would be nothing left on screen.
+    if (alone && (style === "off" || !song)) void leaveAlone();
+  });
+  $effect(() => () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  });
+
   function openOptions(button: HTMLElement) {
-    const choices = [{ label: `Even out loudness: ${playback.levelling ? "on" : "off"}`, act: () => playback.setLevelling(!playback.levelling) }];
-    if (playback.canExact) {
-      choices.push({
-        label: `Exact gapless: ${playback.exact ? "on" : "off"}`,
-        act: () => {
-          playback.setExact(!playback.exact);
-          say(playback.exact ? "Exact gapless is on from the next song. It uses more memory" : "Exact gapless is off from the next song");
-        },
-      });
-    }
+    const choices = [{ label: "Playback settings", act: () => router.go("/settings/playback") }];
+    if (canVisualize) choices.push({ label: "Visualizer settings", act: () => router.go("/settings/visualizer") });
+    if (song) choices.push({ label: "Save the queue as a playlist…", act: saveQueue });
     choices.push({ label: "Stop and empty the queue", act: () => { void playback.stop(); close(); } });
     menu.open(choices, button);
   }
 </script>
 
 <svelte:window onkeydown={keys} />
+<svelte:document onfullscreenchange={() => { if (!document.fullscreenElement) alone = false; }} />
 <svelte:head><title>{song && playback.playing ? `${song.title}: Harmonious` : "Player: Harmonious"}</title></svelte:head>
 
-<section class={["full", { ring: style === "ring" }]} aria-label="Player">
+<section class={["full", { ring: style === "ring", alone }]} aria-label="Player">
   {#if song && style !== "off" && stage && deck}
-    <Visualizer {style} cover={song.cover} faint={showing("lyrics")} {sleeve} {stage} {deck} />
+    <Visualizer {style} cover={song.cover} {alone} faint={showing("lyrics")} {sleeve} {stage} {deck} />
   {/if}
 
   <header>
-    <div class="capsule tools" {@attach glass(look.glass, look.frost)}>
+    <div class="capsule tools" {@attach look.pane}>
       <button class="icon" aria-label="Close the player" title="Close the player" onclick={close}><Icon name="down" /></button>
     </div>
-    <div class="parts capsule" role="group" aria-label="Show" {@attach glass(look.glass, look.frost)}>
+    <div class="parts capsule" role="group" aria-label="Show" {@attach look.pane}>
       {#each PARTS as part (part)}<button aria-pressed={showing(part)} onclick={() => choose(part)}>{NAMES[part]}</button>{/each}
     </div>
-    <div class="capsule tools" {@attach glass(look.glass, look.frost)}>
+    <div class="capsule tools" {@attach look.pane}>
       {#if canVisualize}<button class="icon" aria-label={styleName} title={styleName} onclick={changeVisualizer}><Icon name="visualizer" /></button>{/if}
+      {#if song && style !== "off"}<button class="icon wide" aria-label="Only the visualizer, on the full screen" title="Only the visualizer" onclick={goAlone}><Icon name="full" /></button>{/if}
       <button class="icon" aria-label="Playback options" title="Playback options" aria-haspopup="menu" onclick={event => openOptions(event.currentTarget)}><Icon name="tune" /></button>
     </div>
   </header>
@@ -113,7 +130,7 @@
       {#if showing("queue")}<div class="queue"><UpNext /></div>{/if}
     </div>
 
-    <div class="deck" bind:this={deck} {@attach glass(look.glass, look.frost)}>
+    <div class="deck" bind:this={deck} {@attach look.pane}>
       {#if playback.trouble}<p class="error" role="alert">{playback.trouble}</p>{/if}
       <Seek {song} {note} />
       <div class="keys">
@@ -142,10 +159,15 @@
   {:else}
     <div class="empty"><h1>Nothing is playing</h1><a class="btn main" href="/library/albums">Find something to play</a></div>
   {/if}
+  {#if alone}<button class="leave" aria-label="Back to the player" title="Back to the player" onclick={leaveAlone}></button>{/if}
 </section>
 
 <style>
   .full { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; gap: 18px; padding: 18px var(--side) 22px; background: rgba(8,6,16,.38); animation: up .55s var(--ease); }
+  /* What has a place on screen keeps it, as the ring goes around the cover. */
+  .alone header, .alone .deck, .alone .lyrics, .alone .queue, .alone .what { visibility: hidden; }
+  .leave { position: absolute; inset: 0; z-index: 2; cursor: default; }
+  .leave:focus-visible { outline-offset: -4px; }
   @keyframes up { from { opacity: 0; transform: translateY(50px); } }
 
   header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
@@ -187,6 +209,7 @@
     .full { padding: 12px 14px 14px; gap: 12px; }
     header { display: flex; justify-content: space-between; gap: 6px; }
     .tools .icon { width: 40px; }
+    .tools .wide { display: none; }
     .parts { gap: 0; }
     .parts button { padding: 0 clamp(5px, 5vw - 10.5px, 11px); font-size: .86rem; }
     .sleeve .pic { width: min(84vw, 42vh); }
