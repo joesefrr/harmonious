@@ -5,18 +5,22 @@ pub const MINIMUM_VERSION: &str = "10.9";
 
 /// The addresses to try for `input`, best first; none if it can't be an address.
 pub fn candidates(input: &str) -> Vec<String> {
-    let text = input.trim().trim_end_matches('/');
+    let text = input.trim();
     // Unlike the TV app, refuse "?" and "#": with them, a visitor could make this server ask for any
     // page on its network, not just the one that says whether Jellyfin is there.
-    if text.is_empty() || text.contains(|c: char| c.is_whitespace() || c == '?' || c == '#') {
+    if text.contains(|c: char| c.is_whitespace() || c == '?' || c == '#') {
         return Vec::new();
     }
     if let Some((scheme, rest)) = text.split_once("://") {
-        let scheme = scheme.to_lowercase();
+        let (scheme, rest) = (scheme.to_lowercase(), rest.trim_end_matches('/'));
         let usable = (scheme == "http" || scheme == "https") && !rest.is_empty();
         return if usable { vec![format!("{scheme}://{rest}")] } else { Vec::new() };
     }
 
+    let text = text.trim_end_matches('/');
+    if text.is_empty() {
+        return Vec::new();
+    }
     let (host, path) = text.split_at(text.find('/').unwrap_or(text.len()));
     let mut found = vec![format!("https://{text}"), format!("http://{text}")];
     if !has_port(host) {
