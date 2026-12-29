@@ -22,7 +22,13 @@ export function glass(level: Level, frost: number): Attachment<HTMLElement> {
     pane.classList.add("glass");
     pane.dataset.level = level;
     pane.style.setProperty("--blur", `${8 + frost * 0.4}px`);
-    if (level !== "liquid" || !canBend) return;
+    const shine = (event: PointerEvent) => {
+      const { left, top } = pane.getBoundingClientRect();
+      pane.style.setProperty("--mx", `${event.clientX - left}px`);
+      pane.style.setProperty("--my", `${event.clientY - top}px`);
+    };
+    pane.addEventListener("pointermove", shine, { passive: true });
+    if (level !== "liquid" || !canBend) return () => pane.removeEventListener("pointermove", shine);
 
     const id = `lens${++count}`;
     const dense = pane.classList.contains("dense");
@@ -41,6 +47,7 @@ export function glass(level: Level, frost: number): Attachment<HTMLElement> {
     });
     watcher.observe(pane);
     return () => {
+      pane.removeEventListener("pointermove", shine);
       watcher.disconnect();
       holder.remove();
       pane.style.backdropFilter = "";

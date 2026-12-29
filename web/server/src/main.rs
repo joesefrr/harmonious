@@ -8,6 +8,7 @@ mod app;
 mod config;
 mod formats;
 mod jellyfin;
+mod library;
 mod limits;
 mod music;
 mod pages;

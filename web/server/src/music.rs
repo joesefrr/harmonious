@@ -148,12 +148,16 @@ pub fn allowed(app: &App, visitor: &Visitor, id: &str) -> Result<Session, Proble
     if !is_item_id(id) {
         return Err(Problem::new(StatusCode::NOT_FOUND, "There is no such item."));
     }
+    signed_in(app, visitor)
+}
+
+pub fn signed_in(app: &App, visitor: &Visitor) -> Result<Session, Problem> {
     app.session(visitor)?.ok_or_else(|| Problem::new(StatusCode::UNAUTHORIZED, "You are signed out."))
 }
 
 /// Jellyfin's IDs are 32 hexadecimal digits. Nothing else gets into an address we ask for, so the
 /// proxy can't be used to fetch other things.
-fn is_item_id(id: &str) -> bool {
+pub fn is_item_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

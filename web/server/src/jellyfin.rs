@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::{
     address::{self, MINIMUM_VERSION},
     formats::plays_as_is,
+    library::{Genre, Kind, LibraryItem, Listing, Page},
     music::{Moment, Report, Song},
     problem::Problem,
     store::{Session, random_id},
@@ -100,13 +101,22 @@ struct Secret<'a> {
 #[serde(rename_all = "PascalCase")]
 struct Items {
     items: Vec<Item>,
+    #[serde(default)]
+    total_record_count: u32,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Item {
     id: String,
+    #[serde(rename = "Type")]
+    kind: Option<String>,
     name: Option<String>,
+    album_artists: Option<Vec<Artist>>,
+    production_year: Option<i32>,
+    genres: Option<Vec<String>>,
+    child_count: Option<u32>,
+    user_data: Option<UserData>,
     album_artist: Option<String>,
     artists: Option<Vec<String>>,
     album: Option<String>,
@@ -118,6 +128,19 @@ struct Item {
     album_normalization_gain: Option<f32>,
     #[serde(default)]
     image_tags: ImageTags,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Artist {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct UserData {
+    #[serde(default)]
+    is_favorite: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -180,6 +203,48 @@ impl Item {
             direct,
             track_gain: self.normalization_gain,
             album_gain: self.album_normalization_gain,
+        }
+    }
+
+    fn into_library_item(self, can: &str) -> LibraryItem {
+        let kind = match self.kind.as_deref() {
+            Some("MusicAlbum") => Kind::Album,
+            Some("MusicArtist") => Kind::Artist,
+            Some("Playlist") => Kind::Playlist,
+            _ => Kind::Song,
+        };
+        let artist_id = self.album_artists.as_ref().and_then(|all| all.first()).map(|a| a.id.clone());
+        let genre = self.genres.as_ref().and_then(|all| all.first().cloned());
+        let favorite = self.user_data.as_ref().is_some_and(|data| data.is_favorite);
+        let (year, count) = (self.production_year, self.child_count);
+        if kind == Kind::Song {
+            let song = self.into_song(can);
+            return LibraryItem {
+                id: song.id.clone(),
+                kind,
+                name: song.title.clone(),
+                by: song.artist.clone(),
+                artist_id,
+                year,
+                genre,
+                cover: song.cover.clone(),
+                count: None,
+                favorite,
+                song: Some(song),
+            };
+        }
+        LibraryItem {
+            cover: self.image_tags.primary.map(|tag| format!("/api/covers/{}?tag={tag}", self.id)),
+            id: self.id,
+            kind,
+            name: self.name.unwrap_or_default(),
+            by: self.album_artist.unwrap_or_default(),
+            artist_id,
+            year,
+            genre,
+            count,
+            favorite,
+            song: None,
         }
     }
 }
@@ -336,6 +401,35 @@ impl Jellyfin {
         Ok(found.into_iter().map(|item| item.into_song(can)).collect())
     }
 
+    /// Part of a list of albums, artists, playlists or songs.
+    pub async fn page(&self, session: &Session, listing: &Listing) -> Result<Page, Problem> {
+        let (path, query) = listing.question()?;
+        let request = self.signed(Method::GET, session, &path).query(&query);
+        let found: Items = json(request).await.map_err(Fault::for_page)?;
+        Ok(Page {
+            total: found.total_record_count,
+            items: found.items.into_iter().map(|item| item.into_library_item(&listing.can)).collect(),
+        })
+    }
+
+    pub async fn item(&self, session: &Session, id: &str, can: &str) -> Result<LibraryItem, Problem> {
+        let request = self.signed(Method::GET, session, &format!("/Items/{id}"));
+        let found: Item = json(request).await.map_err(Fault::for_page)?;
+        Ok(found.into_library_item(can))
+    }
+
+    pub async fn genres(&self, session: &Session) -> Result<Vec<Genre>, Problem> {
+        let request = self.signed(Method::GET, session, "/MusicGenres").query(&[("sortBy", "SortName")]);
+        let found: Items = json(request).await.map_err(Fault::for_page)?;
+        let genre = |item: Item| Genre { id: item.id, name: item.name.unwrap_or_default() };
+        Ok(found.items.into_iter().map(genre).collect())
+    }
+
+    pub async fn set_favorite(&self, session: &Session, id: &str, favorite: bool) -> Result<(), Problem> {
+        let method = if favorite { Method::POST } else { Method::DELETE };
+        done(self.signed(method, session, &format!("/UserFavoriteItems/{id}"))).await
+    }
+
     /// The same for the test pages.
     pub async fn tracks(&self, session: &Session, album: &str) -> Result<Vec<Track>, Problem> {
         let found = self.album_items(session, album).await?;
@@ -412,13 +506,7 @@ impl Jellyfin {
             repeat_mode: "RepeatNone",
             playback_order: "Default",
         };
-        let request = self.signed(Method::POST, session, path).timeout(Duration::from_secs(10));
-        let fault = match request.json(&playing).send().await {
-            Ok(answer) if answer.status().is_success() => return Ok(()),
-            Ok(answer) => Fault::Status(answer.status()),
-            Err(e) => Fault::Unreachable(e),
-        };
-        Err(fault.unless_refused(Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out.")))
+        done(self.signed(Method::POST, session, path).json(&playing)).await
     }
 
     async fn items(&self, session: &Session, query: &[(&str, &str)]) -> Result<Vec<Item>, Problem> {
@@ -486,6 +574,18 @@ impl Fault {
         }
     }
 
+    /// For what only someone who is signed in can ask.
+    fn for_page(self) -> Problem {
+        match self {
+            Self::Status(StatusCode::NOT_FOUND) => {
+                Problem::new(StatusCode::NOT_FOUND, "Jellyfin doesn't have this, or no longer does.")
+            }
+            other => {
+                other.unless_refused(Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out."))
+            }
+        }
+    }
+
     /// Jellyfin forgets a code after a few minutes, and answers "not found" from then on.
     fn for_code(self) -> Problem {
         match self {
@@ -506,6 +606,16 @@ async fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, Fault> 
         return Err(Fault::Status(answer.status()));
     }
     answer.json().await.map_err(|_| Fault::NotUnderstood)
+}
+
+/// For requests whose answer says nothing more than that it worked.
+async fn done(request: RequestBuilder) -> Result<(), Problem> {
+    let fault = match request.timeout(Duration::from_secs(10)).send().await {
+        Ok(answer) if answer.status().is_success() => return Ok(()),
+        Ok(answer) => Fault::Status(answer.status()),
+        Err(e) => Fault::Unreachable(e),
+    };
+    Err(fault.for_page())
 }
 
 /// Sends on the answer as it arrives, without holding it in memory.
@@ -578,6 +688,23 @@ mod tests {
         assert!(song.direct);
         assert_eq!((song.artist.as_str(), song.seconds), ("Ann, Bo", 200.0));
         assert_eq!(song.cover.as_deref(), Some("/api/covers/b?tag=t"));
+    }
+
+    #[test]
+    fn describes_items_to_the_pages() {
+        let item = |text: &str| serde_json::from_str::<Item>(text).unwrap().into_library_item("");
+        let album = item(
+            r#"{"Id":"a","Type":"MusicAlbum","Name":"First","AlbumArtist":"Ann","ProductionYear":1998,
+                "AlbumArtists":[{"Name":"Ann","Id":"n"}],"Genres":["Folk","Jazz"],
+                "UserData":{"IsFavorite":true},"ImageTags":{"Primary":"t"}}"#,
+        );
+        assert_eq!((album.kind, album.year, album.favorite), (Kind::Album, Some(1998), true));
+        assert_eq!((album.artist_id.as_deref(), album.genre.as_deref()), (Some("n"), Some("Folk")));
+        assert_eq!(album.cover.as_deref(), Some("/api/covers/a?tag=t"));
+        assert!(album.song.is_none());
+        let song = item(r#"{"Id":"s","Type":"Audio","Name":"One","AlbumArtist":"Ann"}"#);
+        assert_eq!((song.kind, song.by.as_str()), (Kind::Song, "Ann"));
+        assert!(song.song.is_some() && !song.favorite);
     }
 
     #[test]

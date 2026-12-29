@@ -1,6 +1,6 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), play albums on a plain page (W2), and open the two test pages of the prototype (W0): one for the glass and one for the sound. Browsing comes next, then the full player.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), and browse, search and play your music (W2 and W3). The queue is still on a plain page; the full player comes next. The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
 
 ## Run it
 
@@ -67,9 +67,18 @@ Without this, cookies aren't marked as secure, and wrong passwords from one visi
 
 ## Test it
 
+### Browsing, on a phone and a computer
+
+1. Look at **Home**, then find a song by searching, by browsing albums and artists, and with the letters beside **Library → Songs**. Play it each way.
+2. Scroll far down **Songs**, and drag the scrollbar. Rows may be empty for a moment, but scrolling should stay smooth.
+3. From the middle of a long list, open an album and go back. The list should be where it was. Do the same from a search.
+4. Mark a few things with the heart, or on a phone from the **⋯** menu, and look at **Library → Favorites**. Jellyfin should show them too.
+5. On the computer, put the mouse aside: Tab reaches everything, the arrow keys move between items, Enter opens or plays, and Escape closes a menu.
+6. Copy the address of an album into another tab. It should open there.
+
 ### Playing albums, on a computer
 
-Sign in and choose **Play an album**.
+The queue and its options are under **Queue and playback** in the account menu, or a press on the player at the bottom.
 
 1. Play an album to the end. In Jellyfin, each song's play count should go up by one, and **Dashboard** should show what is playing.
 2. Do it again with **Exact gapless** on, using an album whose songs run into each other. Listen for gaps.
@@ -83,13 +92,13 @@ Sign in first to test with your own covers and songs; the pages also work withou
 
 #### Glass, about 2 minutes per device
 
-1. Open **Test the glass** on a computer, then on a phone.
+1. Open **Test the glass** from the account menu on a computer, then on a phone.
 2. Press **Measure every level** and keep the page in front until it finishes.
 3. Copy the results. Note which level looks best, and whether the song title at the bottom stays readable over pale covers.
 
 #### Sound, on a computer
 
-1. Open **Test the sound** and choose **One long chord**, a single sound cut into three songs.
+1. Open **Test the sound** from the account menu and choose **One long chord**, a single sound cut into three songs.
 2. For **Handover**, press **Play**, then **Go to the last 6 seconds**. Listen for a gap or click as the song changes. Do the same for **Exact**.
 3. If Handover has a gap, stop, raise **Start the next song early**, and try again. Note the number that works best.
 4. Repeat Handover and Exact with a real album whose songs run into each other. "Silence before song" includes any silence in the recordings themselves, so there your ears matter more.
@@ -112,6 +121,8 @@ Needs Rust and Node 22 or newer.
 | --- | --- |
 | `server/` | Rust: serves the interface, keeps sign-ins, and talks to Jellyfin |
 | `ui/` | Svelte and TypeScript: the pages |
+
+In `ui/src`, `App.svelte` picks between signing in and `Shell.svelte`, which surrounds the pages in `pages/`. `lib/router.svelte.ts` knows which page is open and what each one had loaded, so that Back returns to the same place. `lib/LongList.svelte` draws only the rows near the screen, and `lib/pagedList.svelte.ts` loads only those.
 
 Run `cargo run` in `server/`, and `npm install` and then `npm run dev` in `ui/`. Vite prints the address to open; it passes `/api` on to the Rust server and updates as you edit. The server reads the same settings from its environment, and keeps its data in `web/data`.
 

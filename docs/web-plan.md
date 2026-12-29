@@ -2,7 +2,7 @@
 
 A web version of Harmonious, with a Rust server and a Svelte interface, run as one Docker container. It connects to a Jellyfin server like the TV app does, keeps the liquid glass look, and lets each user change how it looks, what is on it and how it plays.
 
-Status: W2 is done, and W0 and W1 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices, and W1 has to be tried behind an HTTPS proxy. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
+Status: W2 is done, and W0, W1 and W3 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices, and W1 has to be tried behind an HTTPS proxy, and W3 on a phone and a desktop. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
 
 ## What we are building
 
@@ -21,7 +21,7 @@ Browser (Svelte and TypeScript)
   screens, glass, queue, audio, visualizer
         |  one address: pages, /api, audio, covers
 Container (Rust server)
-  sign-in, settings, art colours, streaming proxy  ->  /data (SQLite)
+  sign-in, settings, streaming proxy  ->  /data (SQLite)
         |  Jellyfin's API, with the user's token
 Jellyfin server
 ```
@@ -51,7 +51,7 @@ The cost is that all audio passes through the container. It is streamed through 
 
 ```
 web/
-  server/      Rust: Jellyfin client, sessions, proxy, cover colours
+  server/      Rust: Jellyfin client, sessions, proxy
   ui/          Svelte: screens, glass, player
   docs/        how it fits together
   Dockerfile
@@ -63,7 +63,7 @@ web/
 | TV app | Web version |
 | --- | --- |
 | `ServerAddress`, `QueueOrder`, `PlayQueue`, `AlphaIndex`, `Loudness`, `Lyrics`, `Spectrum` | `ServerAddress` in `server`, the rest in `ui`, ported with their tests |
-| `GlassTint`, and the blurring in `ScreenArt` | `server`: computed once per cover, then cached |
+| `GlassTint`, and the blurring in `ScreenArt` | `ui`: worked out from a small copy of the cover, which needs no picture decoder in the server |
 | `JellyfinClient` | `server`: same queries, sort orders and limits |
 | `SessionStore` (Android Keystore) | `server`: token encrypted in SQLite; the browser gets only an `HttpOnly` cookie |
 | `Streaming`: which files play as they are | The browser reports the formats it can play, and the server decides per song |
@@ -201,7 +201,8 @@ As with the TV app, the biggest risks come first and each milestone ends with so
 **Done when:** any song can be found and played on a phone and a desktop, and Back returns to the same place.
 
 ### W4: Player
-- Now playing, queue with dragging, synced lyrics, visualizer, favorites and similar songs.
+- Now playing, queue with dragging, synced lyrics, visualizer and similar songs. Favorites came with W3.
+- Selecting several songs at once, as in the mockup.
 
 **Done when:** it does everything the TV app's player does.
 

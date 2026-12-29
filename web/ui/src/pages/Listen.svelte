@@ -1,4 +1,4 @@
-<!-- A plain page for playing albums, until W3 and W4 bring browsing and the real player. -->
+<!-- The queue and the player's options on a plain page, until W4 brings the real player. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { getAlbums, getSongs, type Album, type Song } from "../lib/api";
@@ -46,11 +46,10 @@
   });
 </script>
 
-<svelte:head><title>{song && playback.playing ? `${song.title}: Harmonious` : "Play an album: Harmonious"}</title></svelte:head>
+<svelte:head><title>{song && playback.playing ? `${song.title}: Harmonious` : "Queue and playback: Harmonious"}</title></svelte:head>
 
-<main>
-  <p><a href="/">Home</a></p>
-  <h1>Play an album</h1>
+<div class="listen">
+  <h1>Queue and playback</h1>
   {#if signedOut}<p class="bad" role="alert">You are signed out. <a href="/">Sign in</a></p>{/if}
   {#if problem}<p class="bad" role="alert">{problem}</p>{/if}
 
@@ -111,7 +110,7 @@
       <h2>Queue</h2>
       <ol>
         {#each playback.entries as entry, n (entry.key)}
-          <li class:current={entry === playback.current}>
+          <li class={{ current: entry === playback.current }}>
             <button class="song" aria-current={entry === playback.current} onclick={() => playback.playAt(n)}>{entry.song.title}</button>
             <button class="small" aria-label={`Move ${entry.song.title} up`} disabled={!n} onclick={() => playback.move(n, n - 1)}>↑</button>
             <button class="small" aria-label={`Move ${entry.song.title} down`} disabled={n === playback.entries.length - 1} onclick={() => playback.move(n, n + 1)}>↓</button>
@@ -121,10 +120,10 @@
       </ol>
     </section>
   {/if}
-</main>
+</div>
 
 <style>
-  main { max-width: 720px; margin: 0 auto; padding: 32px var(--side) 60px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+  .listen { max-width: 720px; margin: 0 auto; padding: 112px var(--side) 120px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
   section { display: grid; gap: 14px; padding: 20px; border-radius: 22px; background: rgba(255,255,255,.07); min-width: 0; }
   form, .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
   form input, select { min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2); background: #1c1926; min-width: 0; }

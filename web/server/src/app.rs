@@ -14,6 +14,7 @@ use crate::{
     accounts::{self, Waiting},
     config::Config,
     jellyfin::Jellyfin,
+    library,
     limits::Limiter,
     music, pages,
     store::Store,
@@ -54,6 +55,7 @@ impl App {
 pub fn router(app: Arc<App>) -> Router {
     let api = accounts::routes()
         .merge(music::routes())
+        .merge(library::routes())
         .nest("/test", test_api::routes())
         .route("/health", get(|| async { "ok" }))
         .layer(middleware::from_fn(visitor::only_our_pages));

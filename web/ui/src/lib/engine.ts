@@ -87,10 +87,15 @@ export class Engine implements VoiceEvents {
   get whole() { return this.#now?.voice instanceof WholeVoice; }
   position() { return this.#broken ? this.#resumeAt : this.#now?.voice.position() ?? 0; }
 
-  /** Call from a tap or click the first time, or browsers refuse to play. */
-  play(entry: Entry) {
+  /** Call from a tap or click when its song still has to be asked for, so that it may start then. */
+  unlock() {
     if (!this.#unlocked) for (const audio of this.#elements) audio.load();
     this.#unlocked = true;
+  }
+
+  /** Call from a tap or click the first time, or browsers refuse to play. */
+  play(entry: Entry) {
+    this.unlock();
     this.#settle();
     this.#wanted = true;
     const ready = this.#next?.entry === entry ? this.#next : null;

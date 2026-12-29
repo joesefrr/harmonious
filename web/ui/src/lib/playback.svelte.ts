@@ -72,6 +72,9 @@ class Playback {
     addEventListener("pagehide", () => this.#reporter.leave());
   }
 
+  /** Call from a tap or click when the songs to play still have to be asked for. */
+  unlock() { this.#engine.unlock(); }
+
   /** Plays `songs` instead of what is queued. `shuffle` turns it on or off; without, it stays. */
   play(songs: readonly Song[], startAt = 0, shuffle = this.shuffled) {
     if (!songs.length) return;

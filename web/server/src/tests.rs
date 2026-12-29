@@ -11,7 +11,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -123,7 +123,12 @@ async fn items() -> Json<Value> {
             "MediaSources": [{ "Container": codec, "MediaStreams": [{ "Type": "Audio", "Codec": codec }] }],
         })
     };
-    Json(json!({ "Items": [song(SONG, "flac"), song(OTHER, "ape")] }))
+    Json(json!({ "Items": [song(SONG, "flac"), song(OTHER, "ape")], "TotalRecordCount": 2 }))
+}
+
+async fn favorite(State(fake): Shared, method: Method, uri: Uri) -> Json<Value> {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), json!(method.as_str())));
+    Json(json!({ "IsFavorite": method == Method::POST }))
 }
 
 async fn sound(
@@ -156,6 +161,7 @@ async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
         .route("/Users/Me", get(me))
         .route("/Sessions/Logout", post(logout))
         .route("/Items", get(items))
+        .route("/UserFavoriteItems/{id}", post(favorite).delete(favorite))
         .route("/Audio/{id}/{file}", get(sound))
         .route("/Sessions/Playing", post(told))
         .route("/Sessions/Playing/{what}", post(told))
@@ -379,6 +385,36 @@ async fn songs_play_as_they_are_or_converted() {
     assert_eq!(heard[1].0, format!("/Audio/{OTHER}/stream.mp3"));
     assert_eq!(heard[1].1["startTimeTicks"], "125000000");
     assert_ne!(heard[1].1["playSessionId"], heard[2].1["playSessionId"]);
+}
+
+#[tokio::test]
+async fn the_library_can_be_browsed() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    let songs = format!("{server}/api/library?list=songs&start=0&limit=60&sort=artist&can=flac/flac");
+    let request = ann.client.get(&songs);
+    assert_eq!(ann.send(request).await.0, StatusCode::UNAUTHORIZED);
+    ann.sign_in(&server, "ann", "right").await;
+
+    let request = ann.client.get(&songs);
+    let (status, page) = ann.send(request).await;
+    assert_eq!((status, &page["total"]), (StatusCode::OK, &json!(2)));
+    let first = &page["items"][0];
+    assert_eq!((&first["kind"], &first["song"]["direct"]), (&json!("song"), &json!(true)));
+
+    let request = ann.client.get(format!("{server}/api/library?list=album-songs&of=nonsense"));
+    assert_eq!(ann.send(request).await.0, StatusCode::BAD_REQUEST);
+
+    for favorite in [true, false] {
+        let body = json!({ "favorite": favorite });
+        let (status, _) = ann.post(format!("{server}/api/favorites/{SONG}"), body).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let path = format!("/UserFavoriteItems/{SONG}");
+    let heard = fake.lock().unwrap().heard.clone();
+    assert_eq!(heard, [(path.clone(), json!("POST")), (path, json!("DELETE"))]);
 }
 
 #[tokio::test]

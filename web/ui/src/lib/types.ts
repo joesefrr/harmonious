@@ -13,13 +13,55 @@ export type Albums = {
  */
 connected: boolean, problem: string | null, albums: Array<Album>, };
 
+export type Favorite = { favorite: boolean, };
+
 export type FindServer = { 
 /**
  * As typed. Ignored when the server is fixed.
  */
 address: string | null, };
 
+export type Genre = { id: string, name: string, };
+
+export type Kind = "album" | "artist" | "playlist" | "song";
+
+/**
+ * An album, artist, playlist or song in a list.
+ */
+export type LibraryItem = { id: string, kind: Kind, name: string, 
+/**
+ * Who an album or song is by.
+ */
+by: string, 
+/**
+ * The artist whose page it is on.
+ */
+artistId: string | null, year: number | null, genre: string | null, 
+/**
+ * Takes a `width` as well, in pixels.
+ */
+cover: string | null, 
+/**
+ * How many songs a playlist holds.
+ */
+count: number | null, favorite: boolean, 
+/**
+ * What the player needs, for songs only.
+ */
+song: Song | null, };
+
+export type List = "albums" | "artists" | "playlists" | "songs" | "album-songs" | "artist-albums" | "artist-songs" | "playlist-songs";
+
 export type Moment = "start" | "progress" | "stop";
+
+/**
+ * Part of a list.
+ */
+export type Page = { items: Array<LibraryItem>, 
+/**
+ * How many there are altogether.
+ */
+total: number, };
 
 export type PasswordSignIn = { address: string | null, userName: string, password: string, };
 
@@ -57,6 +99,11 @@ cover: string | null, seconds: number,
  * Whether this browser can play the file as it is.
  */
 direct: boolean, trackGain: number | null, albumGain: number | null, };
+
+/**
+ * Only for whole lists. What belongs to an album, artist or playlist has an order of its own.
+ */
+export type Sort = "name" | "artist" | "newest" | "played" | "random";
 
 /**
  * What the page needs to know first.

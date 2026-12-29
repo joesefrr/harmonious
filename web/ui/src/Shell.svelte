@@ -1,0 +1,104 @@
+<!-- What surrounds every page once someone is signed in. -->
+<script lang="ts">
+  import { untrack } from "svelte";
+  import type { Account } from "./lib/api";
+  import { arrows } from "./lib/arrows";
+  import Floating from "./lib/Floating.svelte";
+  import { glass } from "./lib/glass";
+  import Logo from "./lib/Logo.svelte";
+  import { look } from "./lib/look.svelte";
+  import MiniPlayer from "./lib/MiniPlayer.svelte";
+  import { menu, say } from "./lib/notices.svelte";
+  import { playback } from "./lib/playback.svelte";
+  import { router } from "./lib/router.svelte";
+  import Scene from "./lib/Scene.svelte";
+  import { session } from "./lib/session.svelte";
+  import Tabs from "./lib/Tabs.svelte";
+  import { explain } from "./lib/text";
+  import { viewOf } from "./lib/views";
+  import Detail from "./pages/Detail.svelte";
+  import Home from "./pages/Home.svelte";
+  import Library from "./pages/Library.svelte";
+  import Listen from "./pages/Listen.svelte";
+  import Search from "./pages/Search.svelte";
+
+  const { account }: { account: Account } = $props();
+  const view = $derived(viewOf(router.path));
+  /** The page as the visitor last had the library, for its tab to go back to. */
+  let libraryAddress = $state("/library/albums");
+  let scrolled = $state(false);
+
+  const places = $derived([
+    { name: "home", label: "Home", href: "/", icon: "home" },
+    { name: "library", label: "Library", href: libraryAddress, icon: "library" },
+    { name: "search", label: "Search", href: "/search", icon: "search" },
+  ] as const);
+  const place = $derived(view.page === "home" || view.page === "search" ? view.page : view.page === "library" || view.page === "detail" ? "library" : "");
+
+  $effect(() => {
+    if (view.page === "library") libraryAddress = `${router.path}${router.query.size ? `?${router.query}` : ""}`;
+  });
+  $effect(() => {
+    void router.key;
+    untrack(() => menu.close());
+  });
+
+  const arrive = (page: HTMLElement) => untrack(() => void router.arrive(page));
+
+  function openAccount(button: HTMLElement) {
+    menu.open([
+      { label: "Queue and playback", act: () => router.go("/listen") },
+      { label: "Test the glass", act: () => location.assign("/glass") },
+      { label: "Test the sound", act: () => location.assign("/audio") },
+      { label: `Sign out ${account.userName}`, act: () => void session.end().catch(failure => say(explain(failure))) },
+    ], button);
+  }
+</script>
+
+<svelte:window onscroll={() => (scrolled = scrollY > 60)} />
+
+<Scene />
+<header>
+  <a class={["brand", { scrolled }]} href="/" aria-label="Harmonious, home"><Logo /></a>
+  <div class="nav"><Tabs items={places} current={place} label="Main" /></div>
+  <div class="mine capsule" {@attach glass(look.glass, look.frost)}>
+    <button class="icon" aria-haspopup="menu" aria-label="Account" title={`${account.userName} on ${account.serverName}`} onclick={event => openAccount(event.currentTarget)}>
+      <b>{(account.userName[0] ?? "?").toUpperCase()}</b>
+    </button>
+  </div>
+</header>
+
+{#key router.key}
+  <main tabindex="-1" {@attach arrows} {@attach arrive}>
+    {#if view.page === "home"}<Home />
+    {:else if view.page === "library"}<Library tab={view.tab} query={router.query} />
+    {:else if view.page === "detail"}<Detail kind={view.kind} id={view.id} />
+    {:else if view.page === "search"}<Search />
+    {:else if view.page === "listen"}<Listen />
+    {:else}
+      <div class="page"><h1>There is no such page</h1><p class="lost"><a class="btn" href="/">Go to the home page</a></p></div>
+    {/if}
+  </main>
+{/key}
+
+<!-- The queue page has the same controls, and more. -->
+{#if playback.current && view.page !== "listen"}<MiniPlayer song={playback.current.song} />{/if}
+<Floating />
+
+<style>
+  main { outline: 0; }
+  header { position: fixed; z-index: 10; top: 18px; left: var(--side); right: var(--side); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; pointer-events: none; }
+  header > * { pointer-events: auto; }
+  .brand { justify-self: start; text-decoration: none; text-shadow: 0 1px 10px rgba(0,0,0,.5); border-radius: 12px; transition: opacity .3s, transform .3s; }
+  .brand :global(.brand) { font-size: 1.25rem; gap: 12px; }
+  .brand :global(svg) { width: 34px; height: 34px; }
+  .scrolled:not(:focus-visible) { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+  .mine { justify-self: end; padding: 3px; }
+  b { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(140deg, #8f6bff, #ff5d94); }
+  .lost { margin-top: 24px; }
+  /* On phones the navigation moves to the thumb. */
+  @media (max-width: 760px) {
+    header { top: 12px; grid-template-columns: 1fr auto; }
+    .nav { position: fixed; left: 12px; right: 12px; bottom: 12px; }
+  }
+</style>

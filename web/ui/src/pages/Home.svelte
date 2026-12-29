@@ -1,70 +1,120 @@
-<!-- Signs people in, and shows who is signed in. The real home screen comes with W3. -->
 <script lang="ts">
-  import { getStatus, signOut, type Status } from "../lib/api";
-  import { bestLevel, glass } from "../lib/glass";
-  import Logo from "../lib/Logo.svelte";
-  import Waves from "../lib/Waves.svelte";
-  import SignIn from "./SignIn.svelte";
+  import Card from "../lib/Card.svelte";
+  import { glass } from "../lib/glass";
+  import { HomeData, homeRows } from "../lib/home.svelte";
+  import Icon from "../lib/Icon.svelte";
+  import { playSongs } from "../lib/library.svelte";
+  import { look } from "../lib/look.svelte";
+  import { router } from "../lib/router.svelte";
+  import { scene } from "../lib/scene.svelte";
+  import Strip from "../lib/Strip.svelte";
+  import { coverUrl } from "../lib/text";
+  import Tile from "../lib/Tile.svelte";
 
-  const level = bestLevel();
-  let status = $state<Status | null>(null);
-  let problem = $state("");
-  let busy = $state(false);
+  const home = router.keep("home", () => new HomeData());
+  const picks = $derived(home.picks ?? []);
+  const pick = $derived(picks[home.pick]);
+  const album = $derived(pick?.song?.albumId);
+  const empty = $derived(home.picks?.length === 0 && look.rows.every(name => home.rows.get(name)?.length === 0));
+  const rows = $derived(look.rows.map(name => ({ ...homeRows[name], name, items: home.rows.get(name) })));
+  /** Holds the place of a row that is on its way. */
+  const unknown = Array.from({ length: 9 }, () => undefined);
 
-  const explain = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
-
-  async function load() {
-    problem = "";
-    try {
-      status = await getStatus();
-    } catch (failure) {
-      problem = explain(failure);
-    }
-  }
-  void load();
-
-  async function leave() {
-    busy = true;
-    problem = "";
-    try {
-      await signOut();
-      status!.account = null;
-    } catch (failure) {
-      problem = explain(failure);
-    }
-    busy = false;
-  }
+  $effect(() => {
+    if (pick) scene.cover = pick.cover;
+  });
 </script>
 
-<svelte:head><title>{status && !status.account ? "Sign in: Harmonious" : "Harmonious"}</title></svelte:head>
+<svelte:head><title>Harmonious</title></svelte:head>
 
-{#if status && !status.account}
-  <SignIn fixedServer={status.fixedServer} onsignedin={account => (status!.account = account)} />
-{:else}
-  <Waves />
-  <main>
-    <Logo />
-    {#if status?.account}
-      <div class="card pane" {@attach glass(level, 10)}>
-        <h1>Hello, {status.account.userName}</h1>
-        <p class="soft">You are signed in to {status.account.serverName}. You can play albums already; browsing your whole library comes in a later version. The two test pages are still here.</p>
-        <a class="btn main" href="/listen">Play an album</a>
-        <a class="btn" href="/glass">Test the glass</a>
-        <a class="btn" href="/audio">Test the sound</a>
-        {#if problem}<p class="error" role="alert">{problem}</p>{/if}
-        <button class="btn" onclick={leave} disabled={busy}>{busy ? "Signing out…" : "Sign out"}</button>
-      </div>
-    {:else if problem}
-      <div class="card pane" {@attach glass(level, 10)}>
-        <p class="error" role="alert">{problem}</p>
-        <button class="btn main" onclick={load}>Try again</button>
+<h1 class="unseen">Home</h1>
+
+{#if pick || (home.picks === null && !home.problem)}
+  <section class="hero" aria-label="Suggestions">
+    <div class="art">
+      {#key pick?.id}{#if pick?.cover}<img src={coverUrl(pick.cover, 900)} alt="" />{/if}{/key}
+    </div>
+    <div class="words">
+      {#if pick}
+        <div class="why">{home.favorites ? "From your favorites" : "From your library"}</div>
+        <h2>{pick.name}</h2>
+        <div class="why">{pick.by}</div>
+        <div class="go">
+          <button class="btn main" onclick={() => playSongs(picks, home.pick)}><Icon name="play" />Play</button>
+          {#if album}<a class="btn capsule" href={`/album/${album}`} data-key="hero-album" {@attach glass(look.glass, look.frost)}>Go to album</a>{/if}
+        </div>
+      {/if}
+    </div>
+    {#if picks.length > 1}
+      <div class="picks" role="group" aria-label="Choose a song" {@attach glass(look.glass, look.frost)}>
+        {#each picks as song, n (song.id)}
+          <button aria-pressed={n === home.pick} aria-label={`${song.name}, ${song.by}`} onclick={() => (home.pick = n)}>
+            {#if song.cover}<img src={coverUrl(song.cover, 64)} alt="" />{/if}
+          </button>
+        {/each}
       </div>
     {/if}
-  </main>
+  </section>
 {/if}
 
+<div class={["rows", { plain: !pick && (home.picks !== null || home.problem) }]}>
+  {#if home.problem}
+    <div class="trouble"><p class="error" role="alert">{home.problem}</p><button class="btn" onclick={() => home.load()}>Try again</button></div>
+  {:else if empty}
+    <p class="soft nothing">There is no music on this server yet.</p>
+  {/if}
+  {#each rows as { name, title, shape, items } (name)}
+    {#if items ? items.length : !home.problem}
+      <Strip {title} stacked={shape === "tile"}>
+        {#each items ?? unknown as item, n (n)}
+          {#if shape === "tile"}
+            <Tile {item} spot={name} onplay={() => items && playSongs(items, n)} />
+          {:else}
+            <Card {item} spot={name} poster={shape === "poster"} />
+          {/if}
+        {/each}
+      </Strip>
+    {:else if name === "played" && !home.problem && !empty}
+      <p class="soft hint">Songs you play often show up here.</p>
+    {/if}
+  {/each}
+</div>
+
 <style>
-  main { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 30px; padding: 32px 16px 88px; }
-  .card { width: min(430px, 100%); padding: 30px; border-radius: calc(38px * var(--round)); }
-  h1 { font-size: 1.7rem; font-weight: 650; letter-spacing: -.015em; overflow-wrap: anywhere; }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* The chosen song's cover fills the top of the page and melts into the background. */
+  .hero { position: relative; min-height: min(74vh, 680px); display: flex; align-items: flex-end; gap: 24px; padding: 120px var(--side) 44px; }
+  .art { position: absolute; z-index: -1; inset: 0; overflow: hidden; -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
+  .art img { position: absolute; right: 0; top: 0; width: 76%; height: 100%; object-fit: cover; -webkit-mask: linear-gradient(90deg, transparent, #000 55%); mask: linear-gradient(90deg, transparent, #000 55%); animation: arrive 1.1s var(--ease); }
+  /* Keeps white words readable over a pale cover. */
+  .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(75deg, rgba(8,6,16,.62), rgba(8,6,16,.3) 50%, transparent 75%), linear-gradient(rgba(8,6,16,.35), transparent 130px); }
+  @keyframes arrive { from { opacity: 0; transform: scale(1.06); } }
+  .words { flex: 1; min-width: 0; }
+  h2 { font-size: clamp(2.7rem, 7.2vw, 6.2rem); font-weight: 700; letter-spacing: -.03em; line-height: 1; margin: 10px 0 16px; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 2px 40px rgba(0,0,0,.25);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; padding-bottom: .08em; }
+  .why { font-size: 1.1rem; color: rgba(255,255,255,.9); text-shadow: 0 1px 12px rgba(0,0,0,.5); }
+  .go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .go .btn { min-height: 52px; padding: 0 30px; }
+  .picks { display: flex; gap: 8px; padding: 9px; border-radius: calc(26px * var(--round)); flex: none; }
+  .picks button { width: 58px; height: 58px; border-radius: calc(18px * var(--round)); overflow: hidden; background: rgba(255,255,255,.12); transition: transform .4s var(--spring), box-shadow .2s; opacity: .8; }
+  .picks button:hover { transform: translateY(-4px); opacity: 1; }
+  .picks button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2.5px #fff; }
+  .picks img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  .rows { padding-bottom: 150px; display: grid; gap: 44px; grid-template-columns: minmax(0, 1fr); }
+  .plain { padding-top: 104px; }
+  .hint { padding: 0 var(--side); }
+
+  @media (max-width: 760px) {
+    .hero { min-height: 0; flex-direction: column; align-items: stretch; padding: 74vw var(--side) 34px; }
+    .art { inset: 0 0 auto; height: 108vw; -webkit-mask: linear-gradient(#000 50%, transparent); mask: linear-gradient(#000 50%, transparent); }
+    .art img { width: 100%; -webkit-mask: none; mask: none; }
+    .art::after { background: linear-gradient(rgba(8,6,16,.35), transparent 30%, transparent 45%, rgba(8,6,16,.55) 75%); }
+    h2 { font-size: clamp(2.6rem, 13.5vw, 4rem); }
+    .go { margin-top: 20px; }
+    .picks { justify-content: space-between; }
+    .picks button { flex: 1; width: auto; height: auto; aspect-ratio: 1; }
+    .rows { gap: 32px; padding-bottom: 230px; }
+  }
 </style>
