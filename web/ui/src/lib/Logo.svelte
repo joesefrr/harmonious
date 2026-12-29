@@ -1,3 +1,6 @@
+<!-- The type check only knows components that have a TypeScript part, even an empty one. -->
+<script lang="ts"></script>
+
 <div class="brand">
   <svg viewBox="12 14 76 72" aria-hidden="true">
     <defs>

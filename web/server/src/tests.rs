@@ -151,7 +151,8 @@ struct Browser {
 
 impl Browser {
     async fn send(&mut self, request: reqwest::RequestBuilder) -> (StatusCode, Value) {
-        let cookies: Vec<String> = self.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect();
+        let cookies: Vec<String> =
+            self.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect();
         let mut request = request.header(header::COOKIE, cookies.join("; "));
         if self.https {
             request = request.header("X-Forwarded-Proto", "https").header("X-Forwarded-For", "203.0.113.7");

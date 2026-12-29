@@ -84,7 +84,9 @@ mod tests {
     fn nothing_has_to_be_set() {
         let config = read(&[]).unwrap();
         assert_eq!(config.port, 8080);
-        assert!(config.jellyfin_url.is_none() && config.secret.is_none() && config.trusted_proxies.is_empty());
+        assert!(
+            config.jellyfin_url.is_none() && config.secret.is_none() && config.trusted_proxies.is_empty()
+        );
     }
 
     #[test]

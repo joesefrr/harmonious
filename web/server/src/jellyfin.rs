@@ -136,7 +136,8 @@ impl Jellyfin {
         }
         let mut bad_certificate = false;
         for candidate in candidates {
-            let request = self.finder.get(format!("{candidate}{PUBLIC_INFO}")).timeout(Duration::from_secs(8));
+            let request =
+                self.finder.get(format!("{candidate}{PUBLIC_INFO}")).timeout(Duration::from_secs(8));
             let answer = match request.send().await {
                 Ok(answer) => answer,
                 Err(e) => {
@@ -344,9 +345,10 @@ impl Fault {
             Self::Status(status) => {
                 Problem::new(StatusCode::BAD_GATEWAY, format!("Jellyfin refused ({}).", status.as_u16()))
             }
-            Self::NotUnderstood => {
-                Problem::new(StatusCode::BAD_GATEWAY, "Jellyfin gave an answer Harmonious doesn't understand.")
-            }
+            Self::NotUnderstood => Problem::new(
+                StatusCode::BAD_GATEWAY,
+                "Jellyfin gave an answer Harmonious doesn't understand.",
+            ),
             Self::Unreachable(e) => {
                 // The address stays in the log, as not every visitor should learn it.
                 eprintln!("Couldn't reach Jellyfin: {e}");

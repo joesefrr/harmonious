@@ -137,7 +137,8 @@ impl Store {
 
     /// Starts the time until a session is too old again.
     pub fn touch(&self, cookie: &str) -> rusqlite::Result<()> {
-        self.database().execute("UPDATE sessions SET seen = ?1 WHERE id = ?2", params![now(), hash(cookie)])?;
+        self.database()
+            .execute("UPDATE sessions SET seen = ?1 WHERE id = ?2", params![now(), hash(cookie)])?;
         Ok(())
     }
 
@@ -190,7 +191,9 @@ fn key(data: &Path, secret: Option<&str>) -> std::io::Result<Vec<u8>> {
     match fs::read(&path) {
         Ok(key) if key.len() == 32 => return Ok(key),
         Ok(_) => {
-            return Err(std::io::Error::other("secret.key is damaged; delete it, and everyone signs in again"));
+            return Err(std::io::Error::other(
+                "secret.key is damaged; delete it, and everyone signs in again",
+            ));
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => return Err(e),
