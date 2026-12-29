@@ -34,6 +34,7 @@ fun PagedColumn(
     right: FocusRequester?,
     onLongClick: (item: LibraryItem) -> Unit,
     left: ((item: LibraryItem) -> FocusRequester)? = null,
+    actions: ((index: Int, item: LibraryItem) -> RowActions?)? = null,
     onClick: (index: Int, item: LibraryItem) -> Unit,
 ) {
     val items = state.items
@@ -70,6 +71,7 @@ fun PagedColumn(
                     right = right,
                     left = item?.let { left?.invoke(it) },
                     onLongClick = { if (item != null) onLongClick(item) },
+                    actions = item?.let { actions?.invoke(index, it) },
                 )
             }
         }

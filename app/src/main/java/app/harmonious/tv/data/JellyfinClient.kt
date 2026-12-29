@@ -224,6 +224,11 @@ class JellyfinClient(context: Context) {
                 limit = limit,
             ).content
             Query.Favorites -> error("Handled above")
+            is Query.RandomSongs -> items(
+                api, BaseItemKind.AUDIO, start, limit,
+                sortBy = listOf(ItemSortBy.RANDOM),
+                favoritesOnly = query.favoritesOnly,
+            )
             Query.MostPlayed -> items(
                 api, BaseItemKind.AUDIO, start, limit,
                 sortBy = listOf(ItemSortBy.PLAY_COUNT, ItemSortBy.SORT_NAME),

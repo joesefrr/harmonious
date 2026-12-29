@@ -15,6 +15,7 @@ import app.harmonious.tv.data.Track
 import app.harmonious.tv.playback.PlaybackService
 import app.harmonious.tv.playback.isNetworkError
 import app.harmonious.tv.playback.toMediaItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     var notice by mutableStateOf<String?>(null)
         private set
     private var noticeJob: Job? = null
+    private var fetchJob: Job? = null
 
     private val future = MediaController.Builder(
         application,
@@ -100,16 +102,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Where the song is right now, for things that need it more often than [nowPlaying] is read. */
     fun position(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: 0
 
-    fun play(tracks: List<Track>, startAt: Int = 0) {
+    /** [shuffle] turns shuffle on or off; null leaves it as it is. */
+    fun play(tracks: List<Track>, startAt: Int = 0, shuffle: Boolean? = null) {
+        // What was asked for last wins over anything still being fetched.
+        fetchJob?.cancel()
         error = null
         controller?.run {
             // With shuffle on, what was chosen plays first and the rest are shuffled after it.
-            val shuffle = shuffleModeEnabled
+            val shuffled = shuffle ?: shuffleModeEnabled
             shuffleModeEnabled = false
             setMediaItems(tracks.map { it.toMediaItem() }, startAt, 0)
-            shuffleModeEnabled = shuffle
+            shuffleModeEnabled = shuffled
             prepare()
             play()
+        }
+    }
+
+    /** Plays what [fetch] comes back with, saying [done] once it has started. */
+    fun playWhenReady(shuffle: Boolean, done: String, fetch: suspend () -> List<Track>) {
+        fetchJob?.cancel()
+        say("Getting the songs…")
+        fetchJob = viewModelScope.launch {
+            val tracks = try {
+                fetch()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("Couldn't get the songs from the server.")
+                return@launch
+            }
+            if (tracks.isEmpty()) {
+                say("There is nothing to play there.")
+                return@launch
+            }
+            play(tracks, shuffle = shuffle)
+            say(done)
         }
     }
 
@@ -198,6 +225,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stop() {
+        fetchJob?.cancel()
         controller?.run {
             stop()
             clearMediaItems()

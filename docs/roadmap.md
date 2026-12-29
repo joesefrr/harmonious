@@ -108,11 +108,11 @@ Built in this order, after the version 1 milestones.
 
 ## M9: Shuffle and Play
 
-- Shuffle and Play at the top of the Songs, Favorites, Albums and Playlists tabs.
-- Shuffle on album and playlist pages, which already have Play.
+- Play and shuffle icons at the end of the highlighted row on the Songs, Favorites, Albums and Playlists tabs, reached by pressing right.
+- Play starts from that row and carries on down the list. Shuffle starts with a song from that row, then mixes songs from the whole tab.
+- Shuffle on album and playlist pages, which already have Play, with the buttons under the title.
 - Queue up to 500 songs, the current limit. Shuffle draws them from the whole list, not just the first 500.
-- On the Albums and Playlists tabs, Play goes through them in order, and Shuffle mixes songs rather than whole albums or playlists.
-- Artist pages are not included.
+- Artists are not included.
 
 **Done when:** each of those views can be played or shuffled with the remote.
 

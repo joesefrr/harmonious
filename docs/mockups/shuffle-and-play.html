@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonious M9: Shuffle and Play draft</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #07070b; color: #fff; font-family: Roboto, "Segoe UI", sans-serif; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 14px; font-size: 12px; align-items: center; }
+  header .group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  header span { opacity: .6; margin-right: 4px; }
+  header button { font: inherit; color: #fff; background: #22222c; border: 1px solid #444; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+  header button.on { background: #fff; color: #000; }
+  #stage { flex: 1; position: relative; min-height: 0; }
+  /* The TV is drawn at its real 960x540 dp, as in the app, and scaled to fit the window. */
+  #tv { position: absolute; left: 50%; top: 50%; width: 960px; height: 540px; overflow: hidden; background: #262725; }
+  #tv.page { background: #471724; }
+  #screen { position: absolute; inset: 0; padding: 27px 48px; display: flex; flex-direction: column; gap: 10px; }
+  .glass { border: 1px solid rgba(255,255,255,.4); border-radius: 28px; background: rgba(0,0,0,.14); box-shadow: inset 0 0 18px rgba(255,255,255,.09); }
+  .row { display: flex; gap: 8px; align-items: center; flex: none; }
+  .spacer { flex: 1; }
+
+  .btn { height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; display: flex; align-items: center; gap: 7px; background: rgba(255,255,255,.18); white-space: nowrap; cursor: pointer; flex: none; transition: transform .15s; }
+  .btn.current { background: rgba(255,255,255,.3); font-weight: 700; }
+  .btn.current b { border-bottom: 2px solid currentColor; }
+  .btn b { font-weight: inherit; }
+  .btn svg { width: 18px; height: 18px; fill: currentColor; }
+  .round { width: 40px; padding: 0; justify-content: center; }
+
+  .letters { display: flex; align-items: center; flex: none; }
+  .letter { flex: 1; height: 26px; line-height: 26px; text-align: center; font-size: 14px; border-radius: 13px; background: rgba(0,0,0,.35); cursor: pointer; }
+  .count { font-size: 12px; opacity: .85; padding-left: 12px; }
+
+  .list { flex: 1; min-height: 0; padding: 18px; display: flex; flex-direction: column; overflow: hidden; }
+  .items { flex: 1; min-height: 0; overflow: hidden; padding: 0 4px; display: flex; flex-direction: column; gap: 2px; }
+  .rowbtns { display: none; gap: 8px; flex: none; }
+  .item.focused .rowbtns, .item.active .rowbtns { display: flex; }
+  .item.active { background: rgba(255,255,255,.16); }
+  .item.focused .rowbtns .btn { background: rgba(0,0,0,.1); }
+  .rowbtns .btn { width: 36px; height: 36px; }
+  .rowbtns .btn.focused { background: #fff; color: #000; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+  .inbox { padding: 3px 8px 8px; }
+  .item { flex: none; height: 60px; display: flex; gap: 12px; align-items: center; padding: 0 12px; border-radius: 12px; cursor: pointer; }
+  .cover { width: 44px; height: 44px; border-radius: 8px; flex: none; }
+  .t { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s { font-size: 14px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .head { padding: 12px; display: flex; gap: 16px; align-items: center; flex: none; }
+  .head .cover { width: 96px; height: 96px; }
+  .head .info { flex: 1; min-width: 0; }
+  .head h1 { font-size: 26px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .s { font-size: 15px; margin-top: 3px; }
+  .head .info .row { margin-top: 8px; gap: 12px; }
+
+  .mini { padding: 10px; display: flex; gap: 12px; align-items: center; flex: none; border-radius: 22px; }
+  .mini .cover { width: 40px; height: 40px; }
+  .mini .info { flex: 1; min-width: 0; }
+  .mini .t { font-size: 15px; } .mini .s { font-size: 12px; }
+  .notice { font-size: 14px; flex: none; }
+
+  .focused, .btn.focused, .letter.focused, .item.focused { background: #fff; color: #000; }
+  .btn.focused { transform: scale(1.1); }
+  .letter.focused { transform: scale(1.25); }
+  .item.focused { transform: scale(1.02); }
+  .new { outline: 2px dashed #ffd666; outline-offset: 3px; }
+  footer { padding: 6px 14px 10px; font-size: 12px; opacity: .65; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="group" id="views"><span>Screen</span></div>
+  <div class="group" id="placeLayout"><span>Library buttons</span></div>
+  <div class="group" id="pageLayout"><span>Album / playlist page</span></div>
+  <div class="group" id="options"><span>Show</span></div>
+</header>
+<div id="stage"><div id="tv"><div id="screen"></div></div></div>
+<footer>Arrow keys move like a D-pad &middot; Enter selects &middot; Esc goes back to the tab &middot; yellow dashes mark what M9 adds &middot; all music here is made up</footer>
+
+<script>
+  const palette = [["#ff7a59","#5b1e6e"],["#2fd0c8","#123a63"],["#f6c453","#a3304f"],["#8f7bff","#141a4a"],["#7ed56f","#0f4c4a"],["#ff6fa5","#3a1c71"],["#59b7ff","#2b1b4f"],["#e8e1d4","#6c7a89"]];
+  const art = i => `radial-gradient(circle at 28% 24%, ${palette[i % 8][0]}, transparent 62%), linear-gradient(${120 + i * 37}deg, ${palette[i % 8][0]}, ${palette[i % 8][1]} 70%)`;
+  const icon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  const ICONS = {
+    play: icon("M8 5v14l11-7z"),
+    shuffle: icon("M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.2 3.1-2 2H20v-5.4l-2 2z"),
+    prev: icon("M6 6h2v12H6zm3.500 6 8.500 6V6z"),
+    pause: icon("M6 19h4V5H6zm8-14v14h4V5z"),
+    next: icon("M6 18l8.500-6L6 6zM16 6v12h2V6z"),
+    expand: icon("M21 11V3h-8l3.300 3.300-10 10L3 13v8h8l-3.300-3.300 10-10z"),
+    heart: icon("M16.500 3c-1.700 0-3.400.8-4.500 2.100C10.900 3.800 9.200 3 7.500 3 4.400 3 2 5.400 2 8.500c0 3.800 3.400 6.900 8.500 11.500l1.500 1.400 1.500-1.400C18.600 15.400 22 12.300 22 8.500 22 5.400 19.600 3 16.500 3zM12 18.600l-.1-.1C7.100 14.200 4 11.400 4 8.500 4 6.500 5.500 5 7.500 5c1.500 0 3 1 3.600 2.400h1.900C13.500 6 15 5 16.500 5 18.500 5 20 6.500 20 8.500c0 2.900-3.100 5.700-7.900 10z"),
+  };
+
+  const albums = [["Afterimage","Pale Station · 2025",7],["Ember Season","Marlow & Finch · 2012",2],["Glass Garden","Ines Moreau · 2017",1],["Kite Weather","Juniper Vale · 2026",0],["Lowlands","Low Meadow · 2026",4],["Northern Line","Sable Run · 2026",6],["Small Hours","Ada Kestrel · 2019",3]];
+  const songs = [["Copper Sky","Marlow & Finch · Ember Season",2],["Fern","Low Meadow · Lowlands",4],["Halfway Light","Juniper Vale · Kite Weather",5],["Night Bus Home","Ada Kestrel · Small Hours",3],["Paper Lanterns","Juniper Vale · Kite Weather",0],["Slow Orbit","The Quiet Tides · Tidal Maps",1],["Undertow","The Quiet Tides · Tidal Maps",6]];
+  const VIEWS = {
+    Songs: { tab: "Songs", letters: true, total: "2340", items: songs },
+    Albums: { tab: "Albums", letters: true, total: "95", items: albums },
+    Playlists: { tab: "Playlists", items: [["Late Drive","24 tracks",3],["Rainy Sunday","31 tracks",1],["Warm Up","12 tracks",2]] },
+    Favorites: { tab: "Favorites", items: [songs[4], songs[5], songs[3], songs[0]] },
+    "Album page": { page: true, title: "Songs for the Long Way Home (Deluxe)", sub: "Juniper Vale · 2026 · 13 tracks", art: 0, items: songs.map(s => [s[0], "Juniper Vale · Songs for the Long Way Home", 0]) },
+    "Playlist page": { page: true, title: "Late Drive", sub: "24 tracks", art: 3, items: songs },
+  };
+
+  const state = { view: "Songs", page: "under", place: "row", mini: true, marks: true, notice: "" };
+  const groups = {
+    views: ["view", Object.keys(VIEWS).map(v => [v, v])],
+    placeLayout: ["place", [["row", "On the highlighted row"], ["box", "Inside the list box"], ["settings", "Beside Settings"]]],
+    pageLayout: ["page", [["under", "A: buttons under title"], ["beside", "B: beside title, as now"]]],
+    options: [null, [["mini", "Mini player"], ["marks", "M9 markers"]]],
+  };
+
+  const mark = () => state.marks ? " new" : "";
+  const button = (label, extra = "", glyph = "", name = label) =>
+    `<div class="btn f${extra}" data-name="${name}">${glyph}<b>${label}</b></div>`;
+  const actions = () => button("Play", mark(), ICONS.play) + button("Shuffle", mark(), ICONS.shuffle);
+  const round = (glyph, name, extra = "") => `<div class="btn round f${extra}" title="${name}" data-name="${name}">${glyph}</div>`;
+  const row = ([name, sub, i]) => `<div class="item f" data-name="${name}"><div class="cover" style="background:${art(i)}"></div><div style="min-width:0"><div class="t">${name}</div><div class="s">${sub}</div></div>${!VIEWS[state.view].page && state.place === "row" ? `<div class="spacer"></div><div class="rowbtns">${round(ICONS.play, "Play", mark())}${round(ICONS.shuffle, "Shuffle", mark())}</div>` : ""}</div>`;
+
+  let focused = null, listIndex = 0;
+  function render(focusName) {
+    const v = VIEWS[state.view];
+    const inList = focused === "item" && listIndex > 0;
+    let html = "";
+    if (v.page) {
+      const rest = button("Play next") + button("Add to queue") + round(ICONS.heart, "Favorite");
+      // Play itself is already on the page; only Shuffle is new.
+      const main = button("Play", "", "", "Play") + button("Shuffle", mark());
+      html += `<div class="glass head"><div class="cover" style="background:${art(v.art)}"></div><div class="info"><h1>${v.title}</h1><div class="s">${v.sub}</div>`;
+      html += state.page === "under" ? `<div class="row">${main}${rest}</div></div></div>` : `</div>${main}${rest}</div>`;
+    } else {
+      // As in the app, the two top rows make way for the list past its first row.
+      if (!inList) {
+        html += `<div class="row">${button("Home")}${button("Library", " current")}${button("Search")}<div class="spacer"></div>${state.place === "settings" ? actions() : ""}${button("Settings")}</div>`;
+        const tabs = ["Albums","Artists","Songs","Playlists","Favorites"].map(t => button(t, t === v.tab ? " current" : "", "", "tab:" + t).replace(`<b>tab:`, "<b>")).join("");
+        html += `<div class="row">${tabs}</div>`;
+      }
+      if (v.letters) html += `<div class="letters">${[..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(c => `<div class="letter f" data-name="letter:${c}">${c}</div>`).join("")}<span class="count">${v.total}</span></div>`;
+    }
+    html += `<div class="glass list"><div class="items">${!v.page && state.place === "box" ? `<div class="row inbox">${actions()}</div>` : ""}${v.items.map(row).join("")}</div></div>`;
+    if (state.notice) html += `<div class="notice">${state.notice}</div>`;
+    if (state.mini) html += `<div class="glass mini"><div class="cover" style="background:${art(5)}"></div><div class="info"><div class="t">Halfway Light</div><div class="s">Juniper Vale · track 6 of 12 · 1:04 / 3:06</div></div>${round(ICONS.prev, "Previous")}${round(ICONS.pause, "Pause")}${round(ICONS.next, "Next")}${round(ICONS.expand, "Now playing")}</div>`;
+    document.getElementById("screen").innerHTML = html;
+    document.getElementById("tv").classList.toggle("page", !!v.page);
+    setFocus(all().find(e => e.dataset.name === focusName) || all().find(e => e.dataset.name === "Shuffle") || document.querySelector(".item") || all()[0]);
+  }
+  const all = () => [...document.querySelectorAll("#screen .f")].filter(e => e.offsetParent);
+
+  function setFocus(el) {
+    document.querySelector(".focused")?.classList.remove("focused");
+    el.classList.add("focused");
+    document.querySelector(".item.active")?.classList.remove("active");
+    const item = el.closest(".item");
+    if (item && item !== el) item.classList.add("active");
+    focused = item ? "item" : "other";
+    if (el.closest(".inbox")) document.querySelector(".items").scrollTop = 0;
+    if (focused === "item") {
+      const items = [...document.querySelectorAll(".item")];
+      listIndex = items.indexOf(item);
+      const box = document.querySelector(".items");
+      box.scrollTop = Math.max(0, item.offsetTop - box.offsetTop + item.offsetHeight + 2 - box.clientHeight);
+    }
+  }
+
+  function move(el) {
+    const name = el.dataset.name, wasHidden = focused === "item" && listIndex > 0;
+    setFocus(el);
+    const hidden = focused === "item" && listIndex > 0;
+    if (hidden !== wasHidden && !VIEWS[state.view].page) {
+      // Redraw with the top rows hidden or shown, keeping the focus where it is.
+      render(name);
+      if (hidden) setFocus(all().find(e => e.dataset.name === name));
+    }
+  }
+
+  function activate() {
+    const name = document.querySelector("#screen .focused").dataset.name;
+    const v = VIEWS[state.view];
+    if (name.startsWith("tab:")) {
+      const tab = name.slice(4);
+      if (VIEWS[tab]) { state.view = tab; state.notice = ""; controls(); render(name); }
+      return;
+    }
+    if (name !== "Play" && name !== "Shuffle") return;
+    const item = document.querySelector("#screen .focused").closest(".item");
+    if (item) {
+      const from = item.dataset.name;
+      state.notice = name === "Play" ? `Playing from ${from}, in order` : `Shuffling, starting with ${from}`;
+      state.mini = true;
+      controls(); render(from);
+      const again = all().find(e => e.dataset.name === from);
+      setFocus(again);
+      setFocus([...again.querySelectorAll(".f")].find(e => e.dataset.name === name));
+      return;
+    }
+    const what = v.page ? v.title : v.tab.toLowerCase();
+    state.notice = state.view === "Songs"
+      ? (name === "Play" ? "Playing the first 500 of 2340 songs" : "Shuffling 500 songs picked from all 2340")
+      : `${name === "Play" ? "Playing" : "Shuffling"} ${what}`;
+    state.mini = true;
+    controls(); render(name);
+  }
+
+  function step(key) {
+    const from = document.querySelector("#screen .focused").getBoundingClientRect();
+    const horizontal = key === "ArrowLeft" || key === "ArrowRight";
+    const sign = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+    const mid = r => [r.left + r.width / 2, r.top + r.height / 2];
+    const [x, y] = mid(from);
+    let best, score = Infinity;
+    for (const el of all()) {
+      const r = el.getBoundingClientRect(), [ex, ey] = mid(r);
+      const along = (horizontal ? ex - x : ey - y) * sign;
+      const across = Math.abs(horizontal ? ey - y : ex - x);
+      if (along <= 4 || (horizontal && across > from.height)) continue;
+      const s = along * (horizontal ? 1 : 20) + (horizontal ? 0 : across);
+      if (s < score) [best, score] = [el, s];
+    }
+    if (best) move(best);
+  }
+
+  function controls() {
+    for (const [id, [key, choices]] of Object.entries(groups)) {
+      const box = document.getElementById(id);
+      box.querySelectorAll("button").forEach(b => b.remove());
+      for (const [value, label] of choices) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.className = (key ? state[key] === value : state[value]) ? "on" : "";
+        b.onclick = () => {
+          if (key) state[key] = value; else state[value] = !state[value];
+          state.notice = ""; focused = null; b.blur(); controls(); render();
+        };
+        box.append(b);
+      }
+    }
+  }
+
+  addEventListener("keydown", e => {
+    if (e.key.startsWith("Arrow")) { e.preventDefault(); step(e.key); }
+    else if (e.key === "Enter") { e.preventDefault(); activate(); }
+    else if (e.key === "Escape" || e.key === "Backspace") { focused = null; listIndex = 0; render("tab:" + VIEWS[state.view].tab); }
+  });
+  document.getElementById("screen").addEventListener("click", e => {
+    const el = e.target.closest(".f");
+    if (!el) return;
+    setFocus(el);
+    activate();
+  });
+  function fit() {
+    const s = document.getElementById("stage");
+    document.getElementById("tv").style.transform = `translate(-50%, -50%) scale(${Math.min(s.clientWidth / 960, s.clientHeight / 540)})`;
+  }
+  addEventListener("resize", fit);
+  controls(); render(); fit();
+</script>
+</body>
+</html>

@@ -164,7 +164,26 @@ private fun ColumnScope.Browse(glass: Glass, library: LibraryViewModel, player: 
         // Left goes straight to the letter the row is listed under.
         val left: ((LibraryItem) -> FocusRequester)? =
             if (lettered) { item -> letterFocus.getValue(letterOf(item.title)) } else null
-        PagedColumn(state, empty, right, library::openMenu, left) { index, item ->
+        // Artists have no play or shuffle, on their tab or among the favorites.
+        val actions = { index: Int, item: LibraryItem ->
+            if (item.kind == Kind.ARTIST) {
+                null
+            } else {
+                RowActions(
+                    onPlay = {
+                        player.playWhenReady(shuffle = false, done = "Playing from ${item.title}, in order") {
+                            library.songsInOrder(tab, index)
+                        }
+                    },
+                    onShuffle = {
+                        player.playWhenReady(shuffle = true, done = "Shuffling, starting with ${item.title}") {
+                            library.songsShuffled(tab, item)
+                        }
+                    },
+                )
+            }
+        }
+        PagedColumn(state, empty, right, library::openMenu, left, actions) { index, item ->
             when {
                 item.kind != Kind.SONG -> library.show(item)
                 tab == Tab.SONGS -> library.songsFrom(index) { player.play(it) }

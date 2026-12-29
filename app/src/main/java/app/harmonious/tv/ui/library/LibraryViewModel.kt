@@ -18,9 +18,12 @@ import app.harmonious.tv.data.Kind
 import app.harmonious.tv.data.LibraryItem
 import app.harmonious.tv.data.Lyrics
 import app.harmonious.tv.data.PagedList
+import app.harmonious.tv.data.QUEUE_LIMIT
 import app.harmonious.tv.data.Query
 import app.harmonious.tv.data.Session
 import app.harmonious.tv.data.Track
+import app.harmonious.tv.data.shuffledFrom
+import app.harmonious.tv.data.songsOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -268,6 +271,70 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** The songs from row [index] of [tab] onwards, in the order the list has them. */
+    suspend fun songsInOrder(tab: Tab, index: Int): List<Track> {
+        val session = checkNotNull(session)
+        return when (tab) {
+            Tab.SONGS -> songs(session, Query.Songs, index, QUEUE_LIMIT)
+            Tab.FAVORITES -> songsOf(tabs.getValue(tab).items.loadedFrom(index), QUEUE_LIMIT) { songs(session, it) }
+            Tab.ALBUMS, Tab.PLAYLISTS -> {
+                val found = mutableListOf<Track>()
+                var next = index
+                do {
+                    val page = client.page(session, tab.query, next, PAGE)
+                    found += songsOf(page.items, QUEUE_LIMIT - found.size) { songs(session, it) }
+                    next += page.items.size
+                } while (found.size < QUEUE_LIMIT && page.items.isNotEmpty() && next < page.total)
+                found
+            }
+            Tab.ARTISTS -> emptyList()
+        }
+    }
+
+    /** A song from [item], which the highlighted row stands for, then a mix from everything on [tab]. */
+    suspend fun songsShuffled(tab: Tab, item: LibraryItem): List<Track> {
+        val session = checkNotNull(session)
+        val first = songs(session, item).randomOrNull()
+        val pool = when (tab) {
+            // Every song is on an album, so both of these draw from the whole library.
+            Tab.SONGS, Tab.ALBUMS -> songs(session, Query.RandomSongs(), 0, QUEUE_LIMIT)
+            Tab.PLAYLISTS -> {
+                val playlists = client.page(session, Query.Playlists, 0, EVERYTHING).items
+                songsOf(playlists, Int.MAX_VALUE) { songs(session, Query.PlaylistTracks(it.id), 0, EVERYTHING) }
+            }
+            Tab.FAVORITES -> {
+                val others = tabs.getValue(tab).items.loadedFrom(0).filter { it.kind != Kind.SONG }
+                // The tab holds only so many songs, so those are asked for again, from all of them.
+                songs(session, Query.RandomSongs(favoritesOnly = true), 0, QUEUE_LIMIT) +
+                    songsOf(others, Int.MAX_VALUE) { songs(session, it) }
+            }
+            Tab.ARTISTS -> emptyList()
+        }
+        return shuffledFrom(first, pool, QUEUE_LIMIT, Track::id)
+    }
+
+    /** A mix drawn from the whole of a playlist or album that is too long to be queued in one go. */
+    suspend fun songsShuffled(item: LibraryItem): List<Track> {
+        val session = checkNotNull(session)
+        val query = tracksQuery(item) ?: return emptyList()
+        return shuffledFrom(null, songs(session, query, 0, EVERYTHING), QUEUE_LIMIT, Track::id)
+    }
+
+    private fun tracksQuery(item: LibraryItem): Query? = when (item.kind) {
+        Kind.ALBUM -> Query.AlbumTracks(item.id)
+        Kind.PLAYLIST -> Query.PlaylistTracks(item.id)
+        else -> null
+    }
+
+    private suspend fun songs(session: Session, query: Query, start: Int, limit: Int): List<Track> =
+        client.page(session, query, start, limit).items.mapNotNull { it.track }
+
+    /** The songs a row stands for: itself, or those of an album or playlist. Artists are left out. */
+    private suspend fun songs(session: Session, item: LibraryItem): List<Track> {
+        item.track?.let { return listOf(it) }
+        return tracksQuery(item)?.let { songs(session, it, 0, QUEUE_LIMIT) }.orEmpty()
+    }
+
     /** Opens the queueing menu for a song, album or playlist. */
     fun openMenu(item: LibraryItem) {
         if (item.kind != Kind.ARTIST) menuFor = item
@@ -277,14 +344,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun tracksOf(item: LibraryItem, onTracks: (List<Track>?) -> Unit) {
         item.track?.let { return onTracks(listOf(it)) }
         val session = session ?: return
-        val query = when (item.kind) {
-            Kind.ALBUM -> Query.AlbumTracks(item.id)
-            Kind.PLAYLIST -> Query.PlaylistTracks(item.id)
-            else -> return
-        }
+        val query = tracksQuery(item) ?: return
         viewModelScope.launch {
             val tracks = try {
-                client.page(session, query, 0, QUEUE_LIMIT).items.mapNotNull { it.track }
+                songs(session, query, 0, QUEUE_LIMIT)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -397,6 +460,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private companion object {
         const val PAGE = 60
         const val HOME_ROW = 20
-        const val QUEUE_LIMIT = 500
+
+        /** More than any one list holds. */
+        const val EVERYTHING = 10_000
     }
 }

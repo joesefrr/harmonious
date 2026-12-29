@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.harmonious.tv.data.Kind
+import app.harmonious.tv.data.QUEUE_LIMIT
 import app.harmonious.tv.ui.components.Glass
 import app.harmonious.tv.ui.components.NavButton
 import app.harmonious.tv.ui.components.Panel
@@ -47,13 +49,32 @@ fun ColumnScope.Detail(
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 15.sp,
                 )
-            }
-            if (item.kind != Kind.ARTIST) {
-                val tracks = { items.loadedFrom(0).mapNotNull { it.track } }
-                NavButton("Play", { player.play(tracks()) })
-                NavButton("Play next", { player.playNext(tracks()) })
-                NavButton("Add to queue", { player.addToQueue(tracks()) })
-                FavoriteAction(item.id, library, player)
+                // Under the title, so that a long one has the whole width.
+                if (item.kind != Kind.ARTIST) {
+                    Row(
+                        Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tracks = { items.loadedFrom(0).mapNotNull { it.track } }
+                        NavButton("Play", { player.play(tracks(), shuffle = false) })
+                        NavButton("Shuffle", {
+                            val loaded = tracks()
+                            if (loaded.isEmpty()) return@NavButton
+                            if ((items.total ?: 0) > QUEUE_LIMIT) {
+                                player.playWhenReady(shuffle = true, done = "Shuffling ${item.title}") {
+                                    library.songsShuffled(item)
+                                }
+                            } else {
+                                // Queued in order, so that turning shuffle off goes back to it.
+                                player.play(loaded, startAt = loaded.indices.random(), shuffle = true)
+                            }
+                        })
+                        NavButton("Play next", { player.playNext(tracks()) })
+                        NavButton("Add to queue", { player.addToQueue(tracks()) })
+                        FavoriteAction(item.id, library, player)
+                    }
+                }
             }
         }
     }

@@ -39,6 +39,9 @@ sealed interface Query {
     /** Everything marked as a favorite, of every kind, fetched in one go. */
     data object Favorites : Query
 
+    /** Songs in no particular order, a fresh pick each time. */
+    data class RandomSongs(val favoritesOnly: Boolean = false) : Query
+
     /** The home screen's rows: songs by play count, a random pick of albums, and albums by release. */
     data object MostPlayed : Query
     data object Explore : Query
