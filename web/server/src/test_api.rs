@@ -13,7 +13,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{app::App, problem::Problem, range, tones, visitor::Visitor};
+use crate::{app::App, music::allowed, problem::Problem, range, tones, visitor::Visitor};
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "../../ui/src/lib/types.ts"))]
@@ -86,8 +86,7 @@ async fn tracks(
     if let Some(tracks) = tones::tracks(&id) {
         return Ok(Json(tracks));
     }
-    check_id(&id)?;
-    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
+    let session = allowed(&app, &visitor, &id)?;
     app.jellyfin.tracks(&session, &id).await.map(Json)
 }
 
@@ -97,9 +96,8 @@ async fn cover(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    check_id(&id)?;
-    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
-    Ok(app.jellyfin.cover(&session, &id, &headers).await)
+    let session = allowed(&app, &visitor, &id)?;
+    Ok(app.jellyfin.cover(&session, &id, 480, &headers).await)
 }
 
 async fn audio(
@@ -108,41 +106,13 @@ async fn audio(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    check_id(&id)?;
-    let session = app.session(&visitor)?.ok_or_else(signed_out)?;
+    let session = allowed(&app, &visitor, &id)?;
     Ok(app.jellyfin.audio(&session, &id, &headers).await)
-}
-
-fn signed_out() -> Problem {
-    Problem::new(StatusCode::UNAUTHORIZED, "You are signed out.")
 }
 
 async fn tone(Path((album, song)): Path<(String, usize)>, headers: HeaderMap) -> Response {
     match tones::wav(&album, song) {
         Some(file) => range::respond(&headers, "audio/wav", file),
         None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-/// Jellyfin's IDs are 32 hexadecimal digits. Nothing else gets into an address we ask for, so the
-/// proxy can't be used to fetch other things.
-fn check_id(id: &str) -> Result<(), Problem> {
-    if is_item_id(id) { Ok(()) } else { Err(Problem::new(StatusCode::NOT_FOUND, "There is no such item.")) }
-}
-
-fn is_item_id(id: &str) -> bool {
-    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_item_ids_are_passed_on() {
-        assert!(is_item_id("0123456789abcdef0123456789ABCDEF"));
-        assert!(!is_item_id("0123456789abcdef0123456789abcde"));
-        assert!(!is_item_id("../../System/Info?aaaaaaaaaaaaaa"));
-        assert!(!is_item_id(""));
     }
 }

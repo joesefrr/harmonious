@@ -1,7 +1,7 @@
 /** Everything the page asks of our server. The types come from the Rust code: see types.ts. */
-import type { Account, Albums, FindServer, PasswordSignIn, QuickConnectCode, ServerInfo, Status, Track } from "./types";
+import type { Account, Albums, FindServer, PasswordSignIn, QuickConnectCode, Report, ServerInfo, Song, Status, Track } from "./types";
 
-export type { Account, Album, Albums, ServerInfo, Status, Track } from "./types";
+export type { Account, Album, Albums, ServerInfo, Song, Status, Track } from "./types";
 
 /** A problem with a message that can be shown on screen as it is. */
 export class ApiError extends Error {
@@ -46,6 +46,19 @@ export const startQuickConnect = (address: string | null, signal: AbortSignal) =
 export const checkQuickConnect = (id: string, signal: AbortSignal) =>
   send<Account | null>(`/api/quick-connect/${id}`, {}, signal);
 export const signOut = () => send<void>("/api/sign-out");
+
+/** `can` is what this browser plays: see formats.ts. */
+export const getSongs = (album: string, can: string) =>
+  ask<Song[]>(`/api/albums/${encodeURIComponent(album)}/songs?can=${encodeURIComponent(can)}`);
+/** Goes out even while the page is closing. */
+export const report = (what: Report) =>
+  ask<void>("/api/playing", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(what),
+    keepalive: true,
+    signal: AbortSignal.timeout(15_000),
+  });
 
 export const getAlbums = (search = "") => ask<Albums>(`/api/test/albums?search=${encodeURIComponent(search)}`);
 export const getTracks = (album: string) => ask<Track[]>(`/api/test/albums/${encodeURIComponent(album)}`);

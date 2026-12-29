@@ -47,11 +47,12 @@
     {#if status?.account}
       <div class="card pane" {@attach glass(level, 10)}>
         <h1>Hello, {status.account.userName}</h1>
-        <p class="soft">You are signed in to {status.account.serverName}. Your music comes here in a later version. Until then, there are two test pages.</p>
+        <p class="soft">You are signed in to {status.account.serverName}. You can play albums already; browsing your whole library comes in a later version. The two test pages are still here.</p>
+        <a class="btn main" href="/listen">Play an album</a>
         <a class="btn" href="/glass">Test the glass</a>
         <a class="btn" href="/audio">Test the sound</a>
         {#if problem}<p class="error" role="alert">{problem}</p>{/if}
-        <button class="btn main" onclick={leave} disabled={busy}>{busy ? "Signing out…" : "Sign out"}</button>
+        <button class="btn" onclick={leave} disabled={busy}>{busy ? "Signing out…" : "Sign out"}</button>
       </div>
     {:else if problem}
       <div class="card pane" {@attach glass(level, 10)}>

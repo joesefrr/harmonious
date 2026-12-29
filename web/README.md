@@ -1,6 +1,6 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), and open the two test pages of the prototype (W0): one for the glass and one for the sound. Browsing and the player come next.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), play albums on a plain page (W2), and open the two test pages of the prototype (W0): one for the glass and one for the sound. Browsing comes next, then the full player.
 
 ## Run it
 
@@ -67,15 +67,27 @@ Without this, cookies aren't marked as secure, and wrong passwords from one visi
 
 ## Test it
 
+### Playing albums, on a computer
+
+Sign in and choose **Play an album**.
+
+1. Play an album to the end. In Jellyfin, each song's play count should go up by one, and **Dashboard** should show what is playing.
+2. Do it again with **Exact gapless** on, using an album whose songs run into each other. Listen for gaps.
+3. Play something your browser can't, such as WMA or DSD. It should say "Converted by Jellyfin"; drag the slider and check that it plays from there.
+4. Try the media keys, **Shuffle**, **Repeat** and moving songs in the queue.
+5. While a song plays, restart Jellyfin. The music should carry on by itself, within half a minute of Jellyfin being back.
+
+### The test pages
+
 Sign in first to test with your own covers and songs; the pages also work without, with invented ones. Each page has a button that copies its results.
 
-### Glass, about 2 minutes per device
+#### Glass, about 2 minutes per device
 
 1. Open **Test the glass** on a computer, then on a phone.
 2. Press **Measure every level** and keep the page in front until it finishes.
 3. Copy the results. Note which level looks best, and whether the song title at the bottom stays readable over pale covers.
 
-### Sound, on a computer
+#### Sound, on a computer
 
 1. Open **Test the sound** and choose **One long chord**, a single sound cut into three songs.
 2. For **Handover**, press **Play**, then **Go to the last 6 seconds**. Listen for a gap or click as the song changes. Do the same for **Exact**.
@@ -83,7 +95,7 @@ Sign in first to test with your own covers and songs; the pages also work withou
 4. Repeat Handover and Exact with a real album whose songs run into each other. "Silence before song" includes any silence in the recordings themselves, so there your ears matter more.
 5. While each method plays a real album, note the tab's memory. In Chrome: menu → **More tools → Task manager**, the *Memory footprint* column.
 
-### Sound, on an iPhone
+#### Sound, on an iPhone
 
 For each of **Simple**, **Handover** and **Exact**:
 

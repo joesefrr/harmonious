@@ -11,7 +11,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -19,7 +19,10 @@ use reqwest::Client;
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, task::JoinHandle};
 
-use crate::{app, app::App, config::Config, store::random_id};
+use crate::{app, app::App, config::Config, range, store::random_id};
+
+const SONG: &str = "0123456789abcdef0123456789abcdef";
+const OTHER: &str = "fedcba9876543210fedcba9876543210";
 
 /// A folder of its own for one test, deleted afterwards.
 pub struct Folder(pub PathBuf);
@@ -54,6 +57,8 @@ struct Fake {
     tokens: HashMap<String, (String, String)>,
     approved: HashSet<String>,
     codes: u32,
+    /// What Harmonious said and asked about music: the path, with the query or body.
+    heard: Vec<(String, Value)>,
 }
 
 type Shared = State<Arc<Mutex<Fake>>>;
@@ -111,6 +116,31 @@ async fn quick(State(fake): Shared, headers: HeaderMap, Json(body): Json<Value>)
     fake.let_in("ann", &headers)
 }
 
+async fn items() -> Json<Value> {
+    let song = |id: &str, codec: &str| {
+        json!({
+            "Id": id, "Name": codec, "RunTimeTicks": 1_800_000_000,
+            "MediaSources": [{ "Container": codec, "MediaStreams": [{ "Type": "Audio", "Codec": codec }] }],
+        })
+    };
+    Json(json!({ "Items": [song(SONG, "flac"), song(OTHER, "ape")] }))
+}
+
+async fn sound(
+    State(fake): Shared,
+    uri: Uri,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), json!(query)));
+    range::respond(&headers, "audio/flac", b"0123456789".to_vec())
+}
+
+async fn told(State(fake): Shared, uri: Uri, Json(body): Json<Value>) -> StatusCode {
+    fake.lock().unwrap().heard.push((uri.path().to_owned(), body));
+    StatusCode::NO_CONTENT
+}
+
 async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
     let fake = Arc::new(Mutex::new(Fake::default()));
     let info = json!({
@@ -125,6 +155,10 @@ async fn fake_jellyfin(version: &'static str) -> (String, Arc<Mutex<Fake>>) {
         .route("/Users/AuthenticateWithQuickConnect", post(quick))
         .route("/Users/Me", get(me))
         .route("/Sessions/Logout", post(logout))
+        .route("/Items", get(items))
+        .route("/Audio/{id}/{file}", get(sound))
+        .route("/Sessions/Playing", post(told))
+        .route("/Sessions/Playing/{what}", post(told))
         .with_state(fake.clone());
     (listen(router).await.0, fake)
 }
@@ -315,4 +349,55 @@ async fn other_sites_are_refused_and_pages_protected() {
     assert!(answer.headers().contains_key(header::CONTENT_SECURITY_POLICY));
     let cover = format!("{server}/api/test/cover/0123456789abcdef0123456789abcdef");
     assert_eq!(client.get(cover).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn songs_play_as_they_are_or_converted() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    let request = ann.client.get(format!("{server}/api/songs/{SONG}/file"));
+    assert_eq!(ann.send(request).await.0, StatusCode::UNAUTHORIZED);
+    ann.sign_in(&server, "ann", "right").await;
+
+    let request = ann.client.get(format!("{server}/api/albums/{OTHER}/songs?can=mp3/mp3,flac/flac"));
+    let (_, songs) = ann.send(request).await;
+    assert_eq!((&songs[0]["direct"], &songs[1]["direct"]), (&json!(true), &json!(false)));
+    assert_eq!(songs[0]["seconds"], 180.0);
+
+    let request = ann.client.get(format!("{server}/api/songs/{SONG}/file")).header("Range", "bytes=2-4");
+    assert_eq!(ann.send(request).await, (StatusCode::PARTIAL_CONTENT, json!(234)));
+
+    // Twice, as Jellyfin has to be asked for two separate streams.
+    for _ in 0..2 {
+        let request = ann.client.get(format!("{server}/api/songs/{OTHER}/converted?from=12.5"));
+        assert_eq!(ann.send(request).await.0, StatusCode::OK);
+    }
+    let heard = fake.lock().unwrap().heard.clone();
+    assert_eq!(heard[0].1["static"], "true");
+    assert_eq!(heard[1].0, format!("/Audio/{OTHER}/stream.mp3"));
+    assert_eq!(heard[1].1["startTimeTicks"], "125000000");
+    assert_ne!(heard[1].1["playSessionId"], heard[2].1["playSessionId"]);
+}
+
+#[tokio::test]
+async fn plays_are_reported() {
+    let folder = Folder::new();
+    let (jellyfin, fake) = fake_jellyfin("10.11.3").await;
+    let (server, _) = harmonious(&folder, Some(&jellyfin)).await;
+    let mut ann = Browser::default();
+    ann.sign_in(&server, "ann", "right").await;
+    for moment in ["start", "progress", "stop"] {
+        let body = json!({
+            "moment": moment, "songId": SONG, "seconds": 1.5, "paused": false, "converted": true
+        });
+        assert_eq!(ann.post(format!("{server}/api/playing"), body).await.0, StatusCode::NO_CONTENT);
+    }
+    let heard = fake.lock().unwrap().heard.clone();
+    let paths: Vec<&str> = heard.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped"]);
+    assert_eq!(heard[0].1["ItemId"], SONG);
+    assert_eq!(heard[0].1["PositionTicks"], 15_000_000);
+    assert_eq!(heard[0].1["PlayMethod"], "Transcode");
 }

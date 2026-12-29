@@ -19,6 +19,8 @@ export type FindServer = {
  */
 address: string | null, };
 
+export type Moment = "start" | "progress" | "stop";
+
 export type PasswordSignIn = { address: string | null, userName: string, password: string, };
 
 export type QuickConnectCode = { 
@@ -31,6 +33,11 @@ id: string,
  */
 code: string, };
 
+/**
+ * Where a song has got to, for Jellyfin's play counts and "now playing".
+ */
+export type Report = { moment: Moment, songId: string, seconds: number, paused: boolean, converted: boolean, };
+
 export type ServerInfo = { 
 /**
  * The address that worked; null when the server is fixed, as visitors needn't know it.
@@ -40,6 +47,16 @@ address: string | null, name: string, quickConnect: boolean,
  * Whether Harmonious reaches it over HTTPS.
  */
 encrypted: boolean, };
+
+export type Song = { id: string, title: string, artist: string, album: string, albumId: string | null, 
+/**
+ * Takes a `width` as well, in pixels.
+ */
+cover: string | null, seconds: number, 
+/**
+ * Whether this browser can play the file as it is.
+ */
+direct: boolean, trackGain: number | null, albumGain: number | null, };
 
 /**
  * What the page needs to know first.

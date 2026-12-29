@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     address::{self, MINIMUM_VERSION},
+    formats::plays_as_is,
+    music::{Moment, Report, Song},
     problem::Problem,
-    store::Session,
+    store::{Session, random_id},
     test_api::{Album, Track},
 };
 
@@ -106,6 +108,11 @@ struct Item {
     id: String,
     name: Option<String>,
     album_artist: Option<String>,
+    artists: Option<Vec<String>>,
+    album: Option<String>,
+    album_id: Option<String>,
+    album_primary_image_tag: Option<String>,
+    media_sources: Option<Vec<MediaSource>>,
     run_time_ticks: Option<i64>,
     normalization_gain: Option<f32>,
     album_normalization_gain: Option<f32>,
@@ -117,6 +124,64 @@ struct Item {
 #[serde(rename_all = "PascalCase")]
 struct ImageTags {
     primary: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MediaSource {
+    container: Option<String>,
+    media_streams: Option<Vec<MediaStream>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MediaStream {
+    #[serde(rename = "Type")]
+    kind: Option<String>,
+    codec: Option<String>,
+}
+
+/// What Jellyfin is told about a song that is playing.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Playing<'a> {
+    item_id: &'a str,
+    position_ticks: i64,
+    is_paused: bool,
+    is_muted: bool,
+    can_seek: bool,
+    play_method: &'a str,
+    repeat_mode: &'a str,
+    playback_order: &'a str,
+}
+
+impl Item {
+    /// `can` is what the browser can play; see `formats`.
+    fn into_song(self, can: &str) -> Song {
+        let source = self.media_sources.as_ref().and_then(|sources| sources.first());
+        let mut streams = source.and_then(|s| s.media_streams.as_ref()).into_iter().flatten();
+        let codec = streams.find(|s| s.kind.as_deref() == Some("Audio")).and_then(|s| s.codec.as_deref());
+        let direct = plays_as_is(source.and_then(|s| s.container.as_deref()), codec, can);
+        // Most songs have no picture of their own, and borrow their album's.
+        let cover = match (&self.album_id, &self.album_primary_image_tag, &self.image_tags.primary) {
+            (Some(album), Some(tag), _) => Some(format!("/api/covers/{album}?tag={tag}")),
+            (_, _, Some(tag)) => Some(format!("/api/covers/{}?tag={tag}", self.id)),
+            _ => None,
+        };
+        let artists = self.artists.filter(|artists| !artists.is_empty()).map(|artists| artists.join(", "));
+        Song {
+            id: self.id,
+            title: self.name.unwrap_or_default(),
+            artist: artists.or(self.album_artist).unwrap_or_default(),
+            album: self.album.unwrap_or_default(),
+            album_id: self.album_id,
+            cover,
+            seconds: self.run_time_ticks.unwrap_or(0) as f64 / TICKS_PER_SECOND,
+            direct,
+            track_gain: self.normalization_gain,
+            album_gain: self.album_normalization_gain,
+        }
+    }
 }
 
 impl Jellyfin {
@@ -266,14 +331,14 @@ impl Jellyfin {
     }
 
     /// The songs of an album, in the same order as the TV app.
+    pub async fn songs(&self, session: &Session, album: &str, can: &str) -> Result<Vec<Song>, Problem> {
+        let found = self.album_items(session, album).await?;
+        Ok(found.into_iter().map(|item| item.into_song(can)).collect())
+    }
+
+    /// The same for the test pages.
     pub async fn tracks(&self, session: &Session, album: &str) -> Result<Vec<Track>, Problem> {
-        let query = [
-            ("parentId", album),
-            ("includeItemTypes", "Audio"),
-            ("recursive", "true"),
-            ("sortBy", "ParentIndexNumber,IndexNumber,SortName"),
-        ];
-        let found = self.items(session, &query).await?;
+        let found = self.album_items(session, album).await?;
         Ok(found
             .into_iter()
             .map(|item| Track {
@@ -286,15 +351,74 @@ impl Jellyfin {
             .collect())
     }
 
-    pub async fn cover(&self, session: &Session, id: &str, headers: &HeaderMap) -> Response {
+    async fn album_items(&self, session: &Session, album: &str) -> Result<Vec<Item>, Problem> {
+        let query = [
+            ("parentId", album),
+            ("includeItemTypes", "Audio"),
+            ("recursive", "true"),
+            ("sortBy", "ParentIndexNumber,IndexNumber,SortName"),
+            ("fields", "MediaSources"),
+        ];
+        self.items(session, &query).await
+    }
+
+    pub async fn cover(&self, session: &Session, id: &str, width: u32, headers: &HeaderMap) -> Response {
         let request = self.signed(Method::GET, session, &format!("/Items/{id}/Images/Primary"));
-        pass_on(request.query(&[("maxWidth", "480")]), headers).await
+        pass_on(request.query(&[("maxWidth", width)]), headers).await
     }
 
     /// The song's own file, unconverted.
     pub async fn audio(&self, session: &Session, id: &str, headers: &HeaderMap) -> Response {
         let request = self.signed(Method::GET, session, &format!("/Audio/{id}/stream"));
         pass_on(request.query(&[("static", "true")]), headers).await
+    }
+
+    /// The song converted to a format every browser plays, beginning `from` seconds into it. This is
+    /// one long stream that can't be sought in: seeking means asking again.
+    pub async fn converted(&self, session: &Session, id: &str, from: f64, lossless: bool) -> Response {
+        let codec = if lossless { "flac" } else { "mp3" };
+        let ticks = ticks(from).to_string();
+        // Jellyfin names its converted file after this and the song, but not after where it begins.
+        // With one ID for all, a second request would get the file of the first.
+        let stream = random_id();
+        let mut query = vec![
+            ("audioCodec", codec),
+            ("maxAudioChannels", "2"),
+            ("startTimeTicks", ticks.as_str()),
+            ("deviceId", session.device_id.as_str()),
+            ("playSessionId", stream.as_str()),
+        ];
+        if !lossless {
+            query.push(("audioBitRate", "320000"));
+        }
+        let request = self.signed(Method::GET, session, &format!("/Audio/{id}/stream.{codec}"));
+        pass_on(request.query(&query), &HeaderMap::new()).await
+    }
+
+    /// Jellyfin counts a play when a song starts.
+    pub async fn report(&self, session: &Session, report: &Report) -> Result<(), Problem> {
+        let path = match report.moment {
+            Moment::Start => "/Sessions/Playing",
+            Moment::Progress => "/Sessions/Playing/Progress",
+            Moment::Stop => "/Sessions/Playing/Stopped",
+        };
+        let playing = Playing {
+            item_id: &report.song_id,
+            position_ticks: ticks(report.seconds),
+            is_paused: report.paused,
+            is_muted: false,
+            can_seek: true,
+            play_method: if report.converted { "Transcode" } else { "DirectPlay" },
+            repeat_mode: "RepeatNone",
+            playback_order: "Default",
+        };
+        let request = self.signed(Method::POST, session, path).timeout(Duration::from_secs(10));
+        let fault = match request.json(&playing).send().await {
+            Ok(answer) if answer.status().is_success() => return Ok(()),
+            Ok(answer) => Fault::Status(answer.status()),
+            Err(e) => Fault::Unreachable(e),
+        };
+        Err(fault.unless_refused(Problem::new(StatusCode::UNAUTHORIZED, "Jellyfin has signed you out.")))
     }
 
     async fn items(&self, session: &Session, query: &[(&str, &str)]) -> Result<Vec<Item>, Problem> {
@@ -328,6 +452,11 @@ impl Jellyfin {
         }
         self.client.request(method, format!("{url}{path}")).header(header::AUTHORIZATION, who)
     }
+}
+
+/// Jellyfin's way of counting time. Nonsense such as a negative number becomes the start.
+fn ticks(seconds: f64) -> i64 {
+    (seconds.max(0.0) * TICKS_PER_SECOND) as i64
 }
 
 /// Why Jellyfin gave no usable answer.
@@ -432,5 +561,28 @@ mod tests {
             serde_json::from_str(r#"{"Id":"a","ImageTags":{},"NormalizationGain":-7.5}"#).unwrap();
         assert_eq!(item.normalization_gain, Some(-7.5));
         assert!(item.image_tags.primary.is_none());
+        let song = item.into_song("flac/flac");
+        assert!(!song.direct && song.cover.is_none() && song.artist.is_empty());
+    }
+
+    #[test]
+    fn describes_a_song_to_the_player() {
+        let item: Item = serde_json::from_str(
+            r#"{"Id":"a","Name":"One","Artists":["Ann","Bo"],"AlbumArtist":"Ann","Album":"First",
+                "AlbumId":"b","AlbumPrimaryImageTag":"t","RunTimeTicks":2000000000,
+                "MediaSources":[{"Container":"flac","MediaStreams":[
+                    {"Type":"EmbeddedImage","Codec":"mjpeg"},{"Type":"Audio","Codec":"flac"}]}]}"#,
+        )
+        .unwrap();
+        let song = item.into_song("flac/flac");
+        assert!(song.direct);
+        assert_eq!((song.artist.as_str(), song.seconds), ("Ann, Bo", 200.0));
+        assert_eq!(song.cover.as_deref(), Some("/api/covers/b?tag=t"));
+    }
+
+    #[test]
+    fn time_is_counted_in_ticks() {
+        assert_eq!(ticks(1.5), 15_000_000);
+        assert_eq!((ticks(-3.0), ticks(f64::NAN)), (0, 0));
     }
 }
