@@ -3,7 +3,7 @@
 <script lang="ts">
   import { colorsOf, PLAIN, type Color, type Palette } from "./colors";
   import { playback } from "./playback.svelte";
-  import { scene } from "./scene.svelte";
+  import { scene } from "./backdrop.svelte";
 
   const WIDTH = 160, HEIGHT = 100;
   const FADE_MS = 1100;

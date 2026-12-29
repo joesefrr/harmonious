@@ -6,7 +6,7 @@
   import { playSongs } from "../lib/library.svelte";
   import { look } from "../lib/look.svelte";
   import { router } from "../lib/router.svelte";
-  import { scene } from "../lib/scene.svelte";
+  import { scene } from "../lib/backdrop.svelte";
   import Strip from "../lib/Strip.svelte";
   import { coverUrl } from "../lib/text";
   import Tile from "../lib/Tile.svelte";

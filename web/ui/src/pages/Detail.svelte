@@ -8,7 +8,7 @@
   import Line from "../lib/Line.svelte";
   import LongList from "../lib/LongList.svelte";
   import { router } from "../lib/router.svelte";
-  import { scene } from "../lib/scene.svelte";
+  import { scene } from "../lib/backdrop.svelte";
   import Strip from "../lib/Strip.svelte";
   import { coverUrl, duration, plural } from "../lib/text";
 
