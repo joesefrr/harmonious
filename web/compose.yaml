@@ -1,6 +1,6 @@
 services:
   harmonious:
-    build: .
+    image: ghcr.io/joesefrr/harmonious-web:${HARMONIOUS_VERSION:-latest}
     ports: ["${HARMONIOUS_PORT:-8080}:8080"]
     volumes: ["harmonious:/data"]
     environment:
@@ -10,6 +10,10 @@ services:
       HARMONIOUS_TRUSTED_PROXIES: ${HARMONIOUS_TRUSTED_PROXIES:-}
     # Lets JELLYFIN_URL use host.docker.internal for a Jellyfin on this same machine, on Linux too.
     extra_hosts: ["host.docker.internal:host-gateway"]
+    # It writes only to /data and needs no special rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 volumes:
   harmonious:

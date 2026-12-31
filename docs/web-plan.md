@@ -2,7 +2,7 @@
 
 A web version of Harmonious, with a Rust server and a Svelte interface, run as one Docker container. It connects to a Jellyfin server like the TV app does, keeps the liquid glass look, and lets each user change how it looks, what is on it and how it plays.
 
-Status: W2 to W5 are done, and W0 and W1 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices, and W1 has to be tried behind an HTTPS proxy. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
+Status: W1 to W5 are done, and W0 and W6 are written, in [`web/`](../web/README.md). W0's tests still have to be run on real devices. W6 needs its first release, and a look in Firefox, Safari and Edge. Until W0's results are in, W2 assumes handover by default, exact gapless as an option, and one plain player on iPhones.
 
 ## What we are building
 
@@ -119,7 +119,7 @@ Settings are saved per Jellyfin server and user, so they follow a person between
 
 ```yaml
 services:
-  harmonious:
+  harmonious: # shortened; see web/compose.yaml
     image: ghcr.io/joesefrr/harmonious-web:latest
     ports: ["8080:8080"]
     volumes: ["harmonious:/data"]
@@ -213,9 +213,10 @@ As with the TV app, the biggest risks come first and each milestone ends with so
 
 **Done when:** two users of one container can have clearly different setups that follow them to another browser, and resetting brings back the default look.
 
-### W6: Release
+### W6: Release (in progress)
 - Accessibility, speed and security passes; Chrome, Firefox, Safari and Edge.
 - README with a compose file, and images published by tags such as `web-v1.0.0`. The TV app's release runs on `v*` tags, so the two don't clash.
+- The phone layout: clear of notches and home bars, a layout of its own for phones on their side, and everything within reach at the largest text size.
 
 **Done when:** someone else can run the compose file and play music from their own server.
 

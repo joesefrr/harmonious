@@ -1,19 +1,18 @@
 # Harmonious Web
 
-The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), open the full player with lyrics, the queue and a visualizer (W4), and make playlists and change settings that follow your account (W5). The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
+The web version of Harmonious, described in the [plan](../docs/web-plan.md). So far you can sign in with your Jellyfin account (W1), browse, search and play your music (W2 and W3), open the full player with lyrics, the queue and a visualizer (W4), and make playlists and change settings that follow your account (W5). W6 made it a finished image to download, and went over the phone layout. The two test pages of the prototype (W0), one for the glass and one for the sound, are in the account menu.
 
 ## Run it
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, Git, and a Jellyfin 10.9+ server.
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, and a Jellyfin 10.9+ server. The image is for ordinary (`amd64`) and ARM (`arm64`) machines, such as a Raspberry Pi with a 64-bit system.
 
-1. Get the code:
+1. Make a folder, and download [compose.yaml](compose.yaml) into it:
 
    ```
-   git clone -b dockerbuild https://github.com/joesefrr/harmonious.git
-   cd harmonious/web
+   curl -O https://raw.githubusercontent.com/joesefrr/harmonious/main/web/compose.yaml
    ```
 
-2. Copy `.env.example` to `.env`, and set your Jellyfin server's address:
+2. Beside it, make a file named `.env` with your Jellyfin server's address:
 
    ```
    JELLYFIN_URL=http://192.168.1.20:8096
@@ -21,15 +20,47 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose,
 
    Use the server's network address, not `localhost`: inside a container that means the container itself. If Jellyfin runs on the same machine, `http://host.docker.internal:8096` works too. If you leave it out, everyone types an address when signing in.
 
-3. Start it. The first build takes a few minutes.
+3. Start it:
 
    ```
-   docker compose up --build -d
+   docker compose up -d
    ```
 
 4. Open <http://localhost:8080>, or on another device the machine's network address, such as `http://192.168.1.20:8080`. Sign in with a Quick Connect code or your Jellyfin username and password.
 
 If something is wrong, `docker compose logs` says what. `docker compose down` stops it and keeps everyone signed in; adding `--volumes` forgets them, and everyone's settings.
+
+To update, run `docker compose pull` and then `docker compose up -d`.
+
+### Jellyfin in Docker too
+
+If Jellyfin is in the same compose file, use its service name, such as `JELLYFIN_URL=http://jellyfin:8096`.
+
+If it runs from another one, Harmonious can join its network. `docker network ls` shows the name, often `jellyfin_default`. Put this in a file named `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  harmonious:
+    networks: [default, jellyfin]
+networks:
+  jellyfin:
+    external: true
+    name: jellyfin_default
+```
+
+### On a phone
+
+Open the same address in the phone's browser. To have it as an app, choose **Add to Home Screen** in Safari, or **Install app** in Chrome's menu. Chrome offers that only over [HTTPS](#https).
+
+### Build it yourself
+
+This needs Git, and takes a few minutes the first time:
+
+```
+git clone https://github.com/joesefrr/harmonious.git
+cd harmonious/web
+docker compose -f compose.yaml -f compose.build.yaml up --build -d
+```
 
 ### Options
 
@@ -41,6 +72,7 @@ All are optional, and go in `.env`.
 | `HARMONIOUS_SECRET` | Encrypts the kept sign-ins. Without it, the key is in the data volume beside them, so a copy of the volume is enough to use them. Keep it somewhere else, and at least 16 characters long. Changing it signs everyone out |
 | `HARMONIOUS_SECRET_FILE` | A file that holds the secret, for Docker secrets. Add it to `compose.yaml` yourself |
 | `HARMONIOUS_TRUSTED_PROXIES` | See [HTTPS](#https) |
+| `HARMONIOUS_VERSION` | The version to run, such as `1.0.0`. The newest unless set |
 | `HARMONIOUS_PORT` | The port on your machine, 8080 unless set |
 
 To keep the data in a folder of the machine instead of a volume, that folder has to belong to user 65532: `sudo chown 65532:65532 the-folder`.
@@ -53,6 +85,7 @@ Put a reverse proxy in front, such as [Caddy](https://caddyserver.com). With its
 
 ```
 music.example.com {
+    encode
     reverse_proxy harmonious:8080
 }
 ```
@@ -75,6 +108,7 @@ Without this, cookies aren't marked as secure, and wrong passwords from one visi
 4. Mark a few things with the heart, or on a phone from the **⋯** menu, and look at **Library → Favorites**. Jellyfin should show them too.
 5. On the computer, put the mouse aside: Tab reaches everything, the arrow keys move between items, Enter opens or plays, and Escape closes a menu.
 6. Copy the address of an album into another tab. It should open there.
+7. On the phone, slide a finger along the letters. Then turn the phone on its side, and open the player there too. Nothing should be under the notch or the bar at the bottom.
 
 ### Playing albums, on a computer
 

@@ -1,6 +1,8 @@
 name: Web
 
 on:
+  # The release runs the same checks before it publishes.
+  workflow_call:
   push:
     branches: [main, dev]
     paths: ['web/**', '.github/workflows/web.yml']
@@ -46,6 +48,8 @@ jobs:
     defaults:
       run:
         working-directory: web
+    env:
+      COMPOSE_FILE: compose.yaml:compose.build.yaml
     steps:
       - uses: actions/checkout@v7
       - name: Build the image and wait until it is healthy

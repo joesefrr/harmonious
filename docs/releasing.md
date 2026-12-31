@@ -1,5 +1,7 @@
 # Releasing
 
+This is about the TV app. The web version has [its own releases](#the-web-version).
+
 A release is a signed APK on GitHub Releases, built by [the release workflow](../.github/workflows/release.yml) when a `v*` tag is pushed.
 
 ## Once: make the signing key
@@ -44,3 +46,23 @@ The workflow refuses a tag that doesn't match `versionName`.
 ## Building a signed APK yourself
 
 Set `HARMONIOUS_KEYSTORE` (the full path to the `.jks` file), `HARMONIOUS_KEYSTORE_PASSWORD`, `HARMONIOUS_KEY_ALIAS` and `HARMONIOUS_KEY_PASSWORD`, then run `gradle assembleRelease`. Without them the release APK comes out unsigned.
+
+## The web version
+
+A release is an image for `amd64` and `arm64` at `ghcr.io/joesefrr/harmonious-web`, built by [its own workflow](../.github/workflows/web-release.yml) when a `web-v*` tag is pushed. It needs no secrets.
+
+1. Set the same version in `web/server/Cargo.toml` and `web/ui/package.json`. Run `cargo check` in `web/server` and `npm install` in `web/ui`, so that their lock files follow.
+2. Merge to `main`.
+3. Tag that commit and push the tag:
+
+```powershell
+git tag web-v1.0.0
+```
+
+```powershell
+git push origin web-v1.0.0
+```
+
+The workflow refuses a tag that doesn't match both versions, and runs all checks before it publishes. A version with a dash, such as `web-v1.1.0-beta.1`, is published without becoming `latest`.
+
+**Once, after the first release:** GitHub makes a new image private. Open the package from your profile's **Packages**, then **Package settings → Change visibility → Public**. Until then, nobody else can download it.

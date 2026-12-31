@@ -1,0 +1,7 @@
+# Builds the image from this folder instead of downloading it:
+#   docker compose -f compose.yaml -f compose.build.yaml up --build -d
+services:
+  harmonious:
+    image: harmonious-web:local
+    build: .
+    pull_policy: build
