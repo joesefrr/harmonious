@@ -10,6 +10,15 @@
   import VisualizerPart from "./settings/VisualizerPart.svelte";
 
   const { section, account }: { section: Section; account: Account } = $props();
+  let menu: HTMLElement;
+
+  // On phones not all of them fit, and the current one is brought into view.
+  $effect(() => {
+    void section;
+    const chosen = menu.querySelector<HTMLElement>("[aria-current]");
+    if (chosen) menu.scrollLeft = chosen.offsetLeft - (menu.clientWidth - chosen.offsetWidth) / 2;
+  });
+
   const NAMES: Record<Section, string> = {
     account: "Account", look: "Look", layout: "Home and library", playback: "Playback", visualizer: "Visualizer", shortcuts: "Shortcuts",
   };
@@ -20,7 +29,7 @@
 <div class="page">
   <h1>Settings</h1>
   <div class="settings">
-    <nav aria-label="Settings">
+    <nav aria-label="Settings" bind:this={menu}>
       {#each SECTIONS as name (name)}
         <a href={`/settings/${name}`} data-replace="" aria-current={name === section ? "page" : undefined}>{NAMES[name]}</a>
       {/each}
@@ -51,7 +60,7 @@
   .parts :global(.actions) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   @media (max-width: 760px) {
     .settings { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 18px; }
-    nav { position: static; display: flex; overflow-x: auto; margin: 0 calc(var(--side) * -1); padding: 4px var(--side); scrollbar-width: none; }
+    nav { position: relative; top: 0; display: flex; overflow-x: auto; margin: 0 calc(var(--side) * -1); padding: 4px var(--side); scrollbar-width: none; }
     .parts :global(.box) { padding: 4px 16px; }
   }
 </style>

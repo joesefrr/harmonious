@@ -50,12 +50,13 @@
 <div role="status">{#if message.text}<div class="say">{message.text}</div>{/if}</div>
 
 <style>
-  .menu { position: fixed; z-index: 30; min-width: 220px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 8px; border-radius: calc(24px * var(--round)); animation: pop .35s var(--spring); }
+  .menu { position: fixed; z-index: 30; min-width: 220px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 8px; border-radius: calc(24px * var(--round)); animation: pop .35s var(--spring); }
   .menu button { display: block; width: 100%; min-height: 42px; padding: 0 16px; text-align: left; border-radius: calc(17px * var(--round)); font-weight: 500; }
   .menu button:hover, .menu button:focus-visible { background: rgba(255,255,255,.2); outline: 0; }
-  .say { position: fixed; z-index: 40; left: 50%; bottom: 112px; translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px; border-radius: 24px; background: #fff; color: #0b0912; font-weight: 600; font-size: .93rem; text-align: center; animation: pop .35s var(--spring); }
+  .say { position: fixed; z-index: 40; left: 50%; bottom: calc(112px + var(--safe-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px; border-radius: 24px; background: #fff; color: #0b0912; font-weight: 600; font-size: .93rem; text-align: center; animation: pop .35s var(--spring); }
   @keyframes pop { from { opacity: 0; transform: scale(.86); } }
   /* Clear of the seek bar in the full player. */
-  :global(:root:has(.full)) .say { bottom: 156px; }
-  @media (max-width: 760px) { .say { bottom: 160px; } :global(:root:has(.full)) .say { bottom: 208px; } }
+  :global(:root:has(.full)) .say { bottom: calc(156px + var(--safe-bottom)); }
+  @media (max-width: 760px) { .say { bottom: calc(148px + var(--foot)); } :global(:root:has(.full)) .say { bottom: calc(196px + var(--foot)); } }
+  @media (max-height: 500px) and (min-width: 560px) { .say, :global(:root:has(.full)) .say { bottom: calc(76px + var(--foot)); } }
 </style>

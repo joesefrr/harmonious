@@ -105,7 +105,7 @@
 <style>
   dialog { margin: auto; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: min(460px, calc(100vw - 32px)); max-height: none; }
   dialog::backdrop { background: rgba(8,6,16,.5); }
-  .ask { display: flex; flex-direction: column; gap: 14px; max-height: min(640px, calc(100vh - 48px)); padding: 16px 20px 20px; border-radius: calc(32px * var(--round)); }
+  .ask { display: flex; flex-direction: column; gap: 14px; max-height: min(640px, calc(100vh - 48px)); max-height: min(640px, calc(100dvh - 48px)); padding: 16px 20px 20px; border-radius: calc(32px * var(--round)); }
   header { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
   h2 { font-size: 1.3rem; font-weight: 650; letter-spacing: -.02em; }
   form { display: flex; gap: 10px; }

@@ -104,7 +104,7 @@
 
 <style>
   main { outline: 0; }
-  header { position: fixed; z-index: 10; top: 18px; left: var(--side); right: var(--side); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; pointer-events: none; }
+  header { position: fixed; z-index: 10; top: calc(18px + var(--safe-top)); left: var(--side); right: var(--side); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; pointer-events: none; }
   header > * { pointer-events: auto; }
   .brand { justify-self: start; text-decoration: none; text-shadow: 0 1px 10px rgba(0,0,0,.5); border-radius: 12px; transition: opacity .3s, transform .3s; }
   .brand :global(.brand) { font-size: 1.25rem; gap: 12px; }
@@ -115,7 +115,19 @@
   .lost { margin-top: 24px; }
   /* On phones the navigation moves to the thumb. */
   @media (max-width: 760px) {
-    header { top: 12px; grid-template-columns: 1fr auto; }
-    .nav { position: fixed; left: 12px; right: 12px; bottom: 12px; }
+    header { top: calc(12px + var(--safe-top)); grid-template-columns: 1fr auto; }
+    .nav { position: fixed; left: 12px; right: 12px; bottom: var(--foot); }
+    /* So that what scrolls below the navigation doesn't clutter it. */
+    .nav::before { content: ""; position: fixed; z-index: -1; inset: auto 0 0; height: calc(150px + var(--foot)); background: linear-gradient(transparent, rgba(8,7,13,.72) 65%); pointer-events: none; }
+  }
+  /* A phone on its side has no height to spare, so there it is at the top again. */
+  @media (max-height: 500px) and (min-width: 560px) {
+    header { top: calc(10px + var(--safe-top)); grid-template-columns: 1fr auto 1fr; }
+    .nav { position: static; }
+    .nav::before { content: none; }
+  }
+  @media (max-height: 500px) and (min-width: 560px) and (max-width: 760px) {
+    header { grid-template-columns: auto 1fr; }
+    .brand { display: none; }
   }
 </style>

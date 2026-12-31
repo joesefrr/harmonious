@@ -124,6 +124,7 @@
 <style>
   main { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 30px; padding: 32px 16px 88px; }
   .card { width: min(430px, 100%); padding: 30px; border-radius: calc(38px * var(--round)); }
+  @media (max-width: 380px) { .card { padding: 24px 20px; } }
   h1 { font-size: 1.7rem; font-weight: 650; letter-spacing: -.015em; overflow-wrap: anywhere; }
   .entering { animation: enter .6s cubic-bezier(.2, .7, .2, 1); }
   @keyframes enter { from { opacity: 0; transform: translateY(14px) scale(.985); } }

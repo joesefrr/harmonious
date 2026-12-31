@@ -10,6 +10,12 @@
   let bar: HTMLElement;
   let left = $state(0), width = $state(0);
 
+  /** Where not all of them fit, the current one is brought into view. */
+  function reveal() {
+    const chosen = bar.querySelector<HTMLElement>("[aria-current]");
+    if (chosen) bar.scrollLeft = chosen.offsetLeft - (bar.clientWidth - chosen.offsetWidth) / 2;
+  }
+
   function measure() {
     const chosen = bar.querySelector<HTMLElement>("[aria-current]");
     left = chosen?.offsetLeft ?? 0;
@@ -19,6 +25,7 @@
   $effect(() => {
     void current;
     measure();
+    reveal();
     const watcher = new ResizeObserver(measure);
     watcher.observe(bar);
     return () => watcher.disconnect();
@@ -41,5 +48,5 @@
   a { position: relative; flex: 1 0 auto; min-height: 40px; padding: 0 20px; border-radius: 99px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: .95rem; color: rgba(255,255,255,.82); text-decoration: none; white-space: nowrap; }
   a:hover, a[aria-current] { color: #fff; }
   a:focus-visible { outline-offset: -3px; }
-  @media (max-width: 760px) { a { min-height: 46px; padding: 0 16px; } }
+  @media (max-width: 760px) { a { min-height: 46px; padding: 0 clamp(6px, 5vw - 8px, 16px); font-size: min(.95rem, 4.2vw); } }
 </style>

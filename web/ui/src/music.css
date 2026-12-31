@@ -3,11 +3,12 @@
 svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex: none; }
 .btn.clear { background: rgba(255,255,255,.16); }
 .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; text-decoration: none; transition: background .2s, transform .35s var(--spring); }
-.icon:hover, .icon[aria-pressed=true]:not(.heart) { background: rgba(255,255,255,.16); }
+.icon[aria-pressed=true]:not(.heart) { background: rgba(255,255,255,.16); }
+@media (hover: hover) { .icon:hover { background: rgba(255,255,255,.16); } }
 .icon:active { transform: scale(.9); }
 
 /* ---- Pages ---- */
-.page { padding: 112px var(--side) 170px; min-height: 100vh; }
+.page { padding: calc(112px + var(--safe-top)) var(--side) calc(170px + var(--safe-bottom)); min-height: 100vh; }
 .page h1 { font-size: clamp(2.2rem, 4.6vw, 3.6rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
 .page h2 { font-size: 1.4rem; font-weight: 650; letter-spacing: -.015em; margin: 34px 0 16px; }
 .nothing { text-align: center; padding: 60px 0; }
@@ -54,7 +55,8 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 
 /* As a line of a list */
 .line { display: flex; align-items: center; gap: 14px; height: calc(max(48px, 2.8rem) + 16px); padding: 8px 8px 8px 10px; border-radius: calc(18px * var(--round)); transition: background .15s; }
-.line:hover, .line:focus-within { background: rgba(255,255,255,.12); }
+.line:focus-within { background: rgba(255,255,255,.12); }
+@media (hover: hover) { .line:hover { background: rgba(255,255,255,.12); } }
 .line .open { border-radius: calc(18px * var(--round)); outline-offset: -3px; }
 .line .lead { position: relative; width: 48px; height: 48px; flex: none; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .line .pic { width: 48px; height: 48px; border-radius: calc(12px * var(--round)); box-shadow: none; }
@@ -79,7 +81,7 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 
 /* As a tile, for songs on the home page */
 .tile { display: flex; align-items: center; gap: 14px; padding: 9px; border-radius: calc(22px * var(--round)); background: rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.06); transition: background .2s; }
-.tile:hover { background: rgba(255,255,255,.17); }
+@media (hover: hover) { .tile:hover { background: rgba(255,255,255,.17); } }
 .tile .open { border-radius: calc(22px * var(--round)); }
 .tile .pic { width: 60px; height: 60px; border-radius: calc(15px * var(--round)); box-shadow: none; flex: none; }
 .tile .text { flex: 1; min-width: 0; }
@@ -102,8 +104,12 @@ svg.i { width: 1.45em; height: 1.45em; fill: currentColor; display: block; flex:
 .seek::-moz-range-thumb { width: 22px; height: 16px; border: 0; border-radius: 16px; background: #fff; }
 
 @media (max-width: 760px) {
-  :root { --side: 18px; --cover: calc(156px * var(--size)); }
-  .page { padding: 84px var(--side) 240px; }
+  :root { --side: max(18px, var(--safe-side)); --cover: calc(156px * var(--size)); }
+  .page { padding: calc(84px + var(--safe-top)) var(--side) calc(160px + var(--foot)); }
   .line { gap: 12px; padding: 8px 0; }
   .line .from, .line .heart, .line .long { display: none; }
+}
+/* Phones on their side. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .page { padding-top: calc(80px + var(--safe-top)); padding-bottom: calc(100px + var(--foot)); }
 }

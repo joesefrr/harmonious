@@ -51,6 +51,9 @@
 
   let rows = $state<ReturnType<typeof LongList>>();
   let jumps = 0;
+  let rail = $state<HTMLElement>();
+  /** The letter a finger is on, and the wait before going there. */
+  let slid = "", waiting = 0;
 
   function findFavorites() {
     const found = new Found();
@@ -105,6 +108,29 @@
     });
   }
 
+  /** Which letter is at a height of the window, as a finger drifts sideways. */
+  function letterAt(y: number): string {
+    const { left, width, top, bottom } = rail!.getBoundingClientRect();
+    const at = document.elementFromPoint(left + width / 2, Math.min(Math.max(y, top + 1), bottom - 1));
+    return at?.closest("button")?.textContent ?? "";
+  }
+
+  /** The letters are small for a finger, so sliding over them works too. */
+  function slide(event: PointerEvent) {
+    if (!event.buttons) return;
+    const letter = letterAt(event.clientY);
+    if (!letter || letter === slid) return;
+    slid = letter;
+    clearTimeout(waiting);
+    waiting = window.setTimeout(() => void jump(letter), 80);
+  }
+
+  function press(event: MouseEvent, letter: string) {
+    clearTimeout(waiting);
+    // After sliding, the click still belongs to the letter it began on. The keyboard has no place.
+    void jump((event.detail && letterAt(event.clientY)) || letter);
+  }
+
   async function jump(letter: string) {
     const turn = ++jumps, wanted = listing, total = list?.total;
     if (letter === "#") return scrollTo(0, 0);
@@ -123,18 +149,21 @@
 <div class={["page", { lettered }]}>
   <div class="between">
     <h1>Library</h1>
-    <div class="tools">
+    {#if sortable || tab === "playlists"}<div class="tools filters">
       {#if sortable}
         {#if genres.all.length || genre}
-          <button class="btn" aria-haspopup="menu" aria-label={`Genre: ${genre ? genres.name(genre) ?? "chosen" : "all"}`} onclick={event => chooseGenre(event.currentTarget)}>
+          <button class="btn" aria-haspopup="menu" aria-label={`Genre: ${genre ? genres.name(genre) ?? "Genre" : "All genres"}`} onclick={event => chooseGenre(event.currentTarget)}>
             <span class="cut">{genre ? genres.name(genre) ?? "Genre" : "All genres"}</span><Icon name="down" />
           </button>
         {/if}
-        <button class="btn" aria-haspopup="menu" aria-label={`Years: ${decade ? `${decade}s` : "all"}`} onclick={event => chooseDecade(event.currentTarget)}>{decade ? `${decade}s` : "All years"}<Icon name="down" /></button>
+        <button class="btn" aria-haspopup="menu" aria-label={`Years: ${decade ? `${decade}s` : "All years"}`} onclick={event => chooseDecade(event.currentTarget)}>{decade ? `${decade}s` : "All years"}<Icon name="down" /></button>
         <button class="btn" aria-haspopup="menu" aria-label={`Sort by: ${SORTS[sort]}`} onclick={event => chooseSort(event.currentTarget)}>{SORTS[sort]}<Icon name="down" /></button>
+      {:else}<button class="btn" onclick={makePlaylist}><Icon name="plus" />New playlist</button>{/if}
+    </div>{/if}
+    <div class="tools">
+      {#if sortable}
         <button class="icon" aria-pressed={lovedOnly} aria-label="Only favorites" title="Only favorites" onclick={() => router.go(hrefOf(tab, { lovedOnly: !lovedOnly }), true)}><Icon name={lovedOnly ? "heart" : "heartOff"} /></button>
       {/if}
-      {#if tab === "playlists"}<button class="btn" onclick={makePlaylist}><Icon name="plus" />New playlist</button>{/if}
       {#if list}
         <button class="icon" aria-pressed={!grid} aria-label="List" title="List" onclick={() => settings.set("library", "list")}><Icon name="list" /></button>
         <button class="icon" aria-pressed={grid} aria-label="Covers" title="Covers" onclick={() => settings.set("library", "grid")}><Icon name="grid" /></button>
@@ -177,22 +206,23 @@
 </div>
 
 {#if lettered}
-  <nav class="rail" aria-label="Jump to a letter">
+  <nav class="rail" aria-label="Jump to a letter" bind:this={rail} onpointerdown={() => (slid = "")} onpointermove={slide}>
     {#each letters as letter (letter)}
-      <button aria-label={letter === "#" ? "Top" : letter} onclick={() => jump(letter)}>{letter}</button>
+      <button aria-label={letter === "#" ? "Top" : letter} onclick={event => press(event, letter)}>{letter}</button>
     {/each}
   </nav>
 {/if}
 
 <style>
-  .between { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .between { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h1 { margin-right: auto; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 100%; }
   .tools .btn { min-height: 44px; padding: 0 18px; font-size: .93rem; min-width: 0; max-width: 220px; }
   .kinds { width: fit-content; max-width: 100%; margin: 22px 0 16px; }
   .count { margin-bottom: 12px; }
   .lettered { padding-right: calc(var(--side) + 22px); }
 
-  .rail { position: fixed; z-index: 5; right: calc(var(--side) / 2 - 14px); top: 50%; translate: 0 -50%; height: min(62vh, 560px); display: flex; flex-direction: column; }
+  .rail { position: fixed; z-index: 5; right: calc(var(--side) / 2 - 14px); top: 50%; translate: 0 -50%; height: min(62vh, 560px); display: flex; flex-direction: column; touch-action: none; }
   .rail button { flex: 1; min-height: 0; width: 28px; font-size: .74rem; line-height: 1; font-weight: 600; border-radius: 8px; }
   .rail button:hover { background: rgba(255,255,255,.25); }
   .rail button:focus-visible { outline-offset: -2px; }
@@ -200,6 +230,16 @@
     .rail { right: 1px; top: 46%; height: 56vh; }
     .rail button { width: 22px; font-size: .66rem; }
     .lettered { padding-right: calc(var(--side) + 12px); }
-    .tools .btn { padding: 0 14px; }
+    /* The filters have a line of their own, which scrolls when a name is long. */
+    .filters { order: 1; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px; }
+    .tools .btn { flex: none; padding: 0 11px 0 14px; font-size: .88rem; gap: 5px; }
+    .kinds { margin: 14px 0; }
+    /* All five fit on most phones. */
+    .kinds :global(a) { padding: 0 clamp(4px, 5vw - 13px, 16px); font-size: .84rem; }
+  }
+  @media (max-height: 500px) {
+    .rail { top: 52%; height: 68vh; }
+    /* No room for all: # A C E and so on. */
+    .rail button:nth-child(odd):not(:first-child) { display: none; }
   }
 </style>

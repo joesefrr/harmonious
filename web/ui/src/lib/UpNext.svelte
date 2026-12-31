@@ -142,7 +142,8 @@
   ol { position: relative; flex: 1; min-height: 0; overflow-y: auto; list-style: none; padding: 0 8px 12px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
   /* Rows that are out of sight cost next to nothing this way, however long the queue is. */
   li { height: calc(max(44px, 2.8rem) + 12px); display: flex; align-items: center; gap: 12px; padding: 6px 4px 6px 8px; border-radius: calc(18px * var(--round)); content-visibility: auto; }
-  li:hover, li:focus-within { background: rgba(255,255,255,.12); }
+  li:focus-within { background: rgba(255,255,255,.12); }
+  @media (hover: hover) { li:hover { background: rgba(255,255,255,.12); } }
   li.now { background: rgba(255,255,255,.17); }
   li.gone { opacity: .72; }
   .dragging li { transition: transform .18s var(--ease); }

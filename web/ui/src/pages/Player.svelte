@@ -19,8 +19,8 @@
   const NAMES: Record<Part, string> = { cover: "Cover", lyrics: "Lyrics", queue: "Queue" };
   const REPEATS = { off: "Repeat off", all: "Repeat the queue", one: "Repeat this song" } as const;
 
-  // The same width as in the styles below.
-  const phone = new MediaQuery("max-width: 760px");
+  // The same as in the styles below.
+  const phone = new MediaQuery("(max-width: 760px), (max-height: 500px) and (min-width: 560px)");
 
   const song = $derived(playback.current?.song ?? null);
   const item = $derived(song && itemOf(song));
@@ -163,7 +163,7 @@
 </section>
 
 <style>
-  .full { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; gap: 18px; padding: 18px var(--side) 22px; background: rgba(8,6,16,.38); animation: up .55s var(--ease); }
+  .full { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; gap: 18px; padding: calc(18px + var(--safe-top)) var(--side) calc(22px + var(--safe-bottom)); background: rgba(8,6,16,.38); animation: up .55s var(--ease); }
   /* What has a place on screen keeps it, as the ring goes around the cover. */
   .alone header, .alone .deck, .alone .lyrics, .alone .queue, .alone .what { visibility: hidden; }
   .leave { position: absolute; inset: 0; z-index: 2; cursor: default; }
@@ -205,13 +205,13 @@
 
   @media (max-width: 1100px) { .stage { gap: 24px; } .queue { flex-basis: 320px; } }
   /* One part at a time, with the controls always under the thumb. */
-  @media (max-width: 760px) {
-    .full { padding: 12px 14px 14px; gap: 12px; }
+  @media (max-width: 760px), (max-height: 500px) and (min-width: 560px) {
+    .full { padding: calc(12px + var(--safe-top)) max(14px, var(--safe-side)) var(--foot); gap: 12px; }
     header { display: flex; justify-content: space-between; gap: 6px; }
     .tools .icon { width: 40px; }
     .tools .wide { display: none; }
     .parts { gap: 0; }
-    .parts button { padding: 0 clamp(5px, 5vw - 10.5px, 11px); font-size: .86rem; }
+    .parts button { padding: 0 clamp(5px, 5vw - 10.5px, 11px); font-size: min(.86rem, 3.8vw); }
     .sleeve .pic { width: min(84vw, 42vh); }
     .what { display: none; }
     .queue { flex: 1 1 100%; }
@@ -220,6 +220,14 @@
     .keys > :nth-child(2) { justify-content: space-between; }
     .keys > :last-child { display: none; }
     .mini { flex: 1; }
+  }
+  /* On its side, the controls go beside the cover, lyrics or queue. */
+  @media (max-height: 500px) and (min-width: 560px) {
+    .full { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(290px, 44%); gap: 10px 16px; }
+    header, .empty { grid-column: 1 / -1; }
+    .stage { min-width: 0; }
+    .sleeve .pic { width: min(100%, 100vh - 100px); }
+    .deck { align-self: center; }
   }
   /* The narrowest phones. */
   @media (max-width: 340px) { header { gap: 3px; } .tools .icon { width: 34px; } }

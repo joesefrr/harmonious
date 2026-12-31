@@ -87,6 +87,7 @@
   .find { display: flex; align-items: center; gap: 12px; width: min(680px, 100%); height: 62px; padding: 0 12px 0 22px; margin: 0 auto 12px; }
   .find:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
   input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: 0; font-size: 1.15rem; -webkit-appearance: none; appearance: none; }
+  @media (max-width: 760px) { input { font-size: max(1rem, 16px); text-overflow: ellipsis; } }
   input::placeholder { color: rgba(255,255,255,.7); }
   input::-webkit-search-cancel-button { display: none; }
   .genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 45%), 1fr)); gap: 14px; }

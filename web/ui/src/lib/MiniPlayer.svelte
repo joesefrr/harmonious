@@ -28,7 +28,7 @@
 </section>
 
 <style>
-  .player { position: fixed; z-index: 10; left: 50%; bottom: 20px; width: min(900px, calc(100vw - var(--side) * 2)); translate: -50% 0; height: 76px; padding: 0 20px 0 10px; display: flex; align-items: center; gap: 16px; animation: rise .7s var(--spring); }
+  .player { position: fixed; z-index: 10; left: 50%; bottom: calc(20px + var(--safe-bottom)); width: min(900px, calc(100vw - var(--side) * 2)); translate: -50% 0; height: 76px; padding: 0 20px 0 10px; display: flex; align-items: center; gap: 16px; animation: rise .7s var(--spring); }
   @keyframes rise { from { transform: translateY(120px); } }
   .title { flex: 1 1 226px; min-width: 0; display: flex; align-items: center; gap: 16px; border-radius: 99px; text-decoration: none; }
   .title span { display: block; }
@@ -44,9 +44,14 @@
   @media (max-width: 980px) { .time { display: none; } .player { width: min(560px, calc(100vw - 24px)); padding-right: 14px; } }
   /* The navigation is at the bottom there, and the player sits on top of it. */
   @media (max-width: 760px) {
-    .player { bottom: 80px; height: 66px; width: calc(100vw - 24px); }
+    .player { bottom: calc(68px + var(--foot)); height: 66px; width: calc(100vw - 24px); }
     .disc { width: 48px; height: 48px; }
     .far { display: none; }
     .toggle { width: 46px; height: 46px; }
+  }
+  @media (max-height: 500px) and (min-width: 560px) {
+    .player { bottom: var(--foot); height: 60px; width: min(480px, 100vw - 2 * var(--side)); }
+    .disc { width: 44px; height: 44px; }
+    .toggle { width: 44px; height: 44px; }
   }
 </style>

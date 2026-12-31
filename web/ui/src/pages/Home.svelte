@@ -107,12 +107,12 @@
   .go .btn { min-height: 52px; padding: 0 30px; }
   .picks { display: flex; gap: 8px; padding: 9px; border-radius: calc(26px * var(--round)); flex: none; }
   .picks button { width: 58px; height: 58px; border-radius: calc(18px * var(--round)); overflow: hidden; background: rgba(255,255,255,.12); transition: transform .4s var(--spring), box-shadow .2s; opacity: .8; }
-  .picks button:hover { transform: translateY(-4px); opacity: 1; }
+  @media (hover: hover) { .picks button:hover { transform: translateY(-4px); opacity: 1; } }
   .picks button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2.5px #fff; }
   .picks img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
   .rows { padding-bottom: 150px; display: grid; gap: calc(44px * var(--air)); grid-template-columns: minmax(0, 1fr); }
-  .plain { padding-top: 104px; }
+  .plain { padding-top: calc(104px + var(--safe-top)); }
   .hint { padding: 0 var(--side); }
 
   @media (max-width: 760px) {
@@ -121,9 +121,18 @@
     .art img { width: 100%; -webkit-mask: none; mask: none; }
     .art::after { background: linear-gradient(rgba(8,6,16,.35), transparent 30%, transparent 45%, rgba(8,6,16,.55) 75%); }
     h2 { font-size: clamp(2.6rem, 13.5vw, 4rem); }
-    .go { margin-top: 20px; }
+    .go { margin-top: 20px; gap: 10px; }
+    .go .btn { padding: 0 clamp(16px, 6vw, 30px); }
     .picks { justify-content: space-between; }
     .picks button { flex: 1; width: auto; height: auto; aspect-ratio: 1; }
-    .rows { gap: calc(32px * var(--air)); padding-bottom: 230px; }
+    .rows { gap: calc(32px * var(--air)); padding-bottom: calc(160px + var(--foot)); }
+  }
+  /* On its side, the banner is as wide as on a computer but has to fit the height. */
+  @media (max-height: 500px) and (min-width: 560px) {
+    .hero { min-height: 100vh; min-height: 100svh; flex-direction: row; align-items: flex-end; padding: 76px var(--side) 24px; }
+    .art { inset: 0; height: auto; }
+    h2 { font-size: 2.4rem; -webkit-line-clamp: 2; line-clamp: 2; }
+    .picks button { flex: none; width: 46px; height: 46px; }
+    .rows { padding-bottom: calc(90px + var(--foot)); }
   }
 </style>

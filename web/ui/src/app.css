@@ -7,7 +7,13 @@
   --size: 1;
   --air: 1;
   --cover: calc(200px * var(--size));
-  --side: clamp(16px, 4vw, 64px);
+  /* What a phone's notch and home bar cover. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --side: max(clamp(16px, 4vw, 64px), var(--safe-side));
+  /* How far what floats at the bottom of a phone is from the edge. */
+  --foot: max(12px, var(--safe-bottom));
   --spring: cubic-bezier(.3, 1.35, .45, 1);
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
@@ -35,14 +41,15 @@ a { color: inherit; }
 /* It shines where the pointer is. */
 .glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .4s;
   background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,.2), transparent 70%); }
-.glass:hover::after { opacity: 1; }
+@media (hover: hover) { .glass:hover::after { opacity: 1; } }
 /* Panels full of words are denser, so that what they cover can't be read through them. */
 .glass.dense { -webkit-backdrop-filter: blur(24px) saturate(1.6) brightness(.42); backdrop-filter: blur(24px) saturate(1.6) brightness(.42); }
 .glass.capsule { border-radius: 99px; }
 .glass[data-level=solid] { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.02)), rgba(28,25,38,.96); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; white-space: nowrap; min-height: 46px; padding: 0 20px; border-radius: 99px; font-weight: 600; background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); text-decoration: none; transition: transform .35s var(--spring), background .2s; }
-.btn:hover { background: rgba(255,255,255,.26); }
+/* Only with a mouse: after a touch, things would stay lit. */
+@media (hover: hover) { .btn:not(.main):hover { background: rgba(255,255,255,.26); } }
 .btn:active { transform: scale(.96); }
 .btn.main { background: #fff; color: #0b0912; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -63,6 +70,8 @@ input[type=range], input[type=checkbox] { accent-color: #fff; }
 
 /* Where something is typed. */
 .field { flex: 1; min-width: 0; height: 46px; padding: 0 18px; border: 0; border-radius: 99px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+/* iPhones zoom in on anything smaller. */
+@media (max-width: 760px) { .field { font-size: max(1rem, 16px); } }
 .field::placeholder { color: rgba(255,255,255,.7); }
 .field:focus { outline: 0; box-shadow: inset 0 0 0 2px #fff; }
 
